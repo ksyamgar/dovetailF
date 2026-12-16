@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import maplibregl, { Map as MapLibreInstance, Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import mlcontour from 'maplibre-contour';
-import { Project } from '@/types/project';
+import { Project, VisualizationSettings } from '@/types/project';
 import { OFFICES, MAJOR_CITIES, LEGEND_CATEGORIES, Office } from '@/lib/data/mapData';
 import { testProjectFilterMatch } from '@/lib/data/projects';
 import Link from 'next/link';
@@ -229,6 +229,7 @@ const getProjectsBounds = (projectList: Project[]): [[number, number], [number, 
 
 interface ProjectMapProps {
   projects: Project[];
+  viz?: VisualizationSettings;
   onMapLoaded?: () => void;
   activeFilter?: string | null;
   onFilterChange?: (filter: string | null) => void;
@@ -236,6 +237,7 @@ interface ProjectMapProps {
 
 const ProjectMapComponent: React.FC<ProjectMapProps> = ({
   projects,
+  viz,
   onMapLoaded,
   activeFilter: externalFilter,
   onFilterChange
@@ -371,7 +373,7 @@ const ProjectMapComponent: React.FC<ProjectMapProps> = ({
     const startTime = performance.now();
     let lastTime = startTime;
     let lastRenderTime = 0;
-    const speedDegPerSec = 7.2; // ~50s per 360° revolution
+    const speedDegPerSec = viz?.turntableSpeed ?? 7.2; // ~50s per 360° revolution
     const maxOrbitDurationSec = 22; // Showcase tour rests gracefully after 22s to conserve GPU
 
     const orbitFrame = (now: number) => {
@@ -633,21 +635,20 @@ const ProjectMapComponent: React.FC<ProjectMapProps> = ({
     // Update pins without layout thrashing
     updatePinHighlights(lng, lat, false);
 
-    // Keep contour detail clean without purging tile cache if already loaded
-    if (densityLevelRef.current !== 2) {
-      densityLevelRef.current = 2;
-      applyContourDensity(2);
-      setDensityLevel(2);
+    const targetDensity = viz?.contourDensity ?? 2;
+    if (densityLevelRef.current !== targetDensity) {
+      densityLevelRef.current = targetDensity;
+      applyContourDensity(targetDensity);
+      setDensityLevel(targetDensity);
     }
 
     // Activate 3D terrain without re-initialization overhead
     enable3DTerrain(map);
 
     const padding = getDetailPadding();
-    const finalPitch = 46;
+    const finalPitch = viz?.defaultPitch ?? 46;
     const finalBearing = map.getBearing() + 14;
-    // Silky, cinematic 2.2s drone flight with zero stutter
-    const duration = 2200;
+    const duration = viz?.animationSpeed === 'none' ? 0 : viz?.animationSpeed === 'subtle' ? 900 : 2200;
 
     map.flyTo({
       center: [lng, lat],
@@ -672,14 +673,16 @@ const ProjectMapComponent: React.FC<ProjectMapProps> = ({
         return;
       }
       // Start turntable seamlessly once the flight smoothly glides to a stop
-      flightTimeoutRef.current = setTimeout(() => {
-        startTurntable(lng, lat, padding, finalPitch, targetZoom, 1500, finalBearing);
-      }, 250);
+      if (viz?.turntableEnabled !== false) {
+        flightTimeoutRef.current = setTimeout(() => {
+          startTurntable(lng, lat, padding, finalPitch, targetZoom, 1500, finalBearing);
+        }, 250);
+      }
     };
 
     map.once('moveend', onArrival);
     flightTimeoutRef.current = setTimeout(onArrival, duration + 600);
-  }, [stopTurntable, clearFlightTimeouts, updatePinHighlights, getDetailPadding, enable3DTerrain, startTurntable, applyContourDensity]);
+  }, [stopTurntable, clearFlightTimeouts, updatePinHighlights, getDetailPadding, enable3DTerrain, startTurntable, applyContourDensity, viz]);
 
   const fitAllPoints = useCallback((animate = true) => {
     const map = mapInstanceRef.current;

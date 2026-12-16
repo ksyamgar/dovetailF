@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useCallback } from 'react';
-import { Project } from '@/types/project';
+import { Project, VisualizationSettings } from '@/types/project';
 import { testProjectFilterMatch } from '@/lib/data/projects';
 import { ProjectMap } from '@/components/map/ProjectMap';
 import { ProjectCard } from '@/components/projects/ProjectCard';
@@ -9,6 +9,7 @@ import { Preloader } from '@/components/ui/Preloader';
 
 interface HomePageClientProps {
   projects: Project[];
+  viz?: VisualizationSettings;
 }
 
 interface FilterItem {
@@ -55,7 +56,7 @@ const FILTER_GROUPS: FilterGroup[] = [
   }
 ];
 
-export const HomePageClient: React.FC<HomePageClientProps> = ({ projects }) => {
+export const HomePageClient: React.FC<HomePageClientProps> = ({ projects, viz }) => {
   const [mapLoaded, setMapLoaded] = useState(false);
   const handleMapLoaded = useCallback(() => {
     setMapLoaded(true);
@@ -144,6 +145,7 @@ export const HomePageClient: React.FC<HomePageClientProps> = ({ projects }) => {
       >
         <ProjectMap
           projects={projects}
+          viz={viz}
           onMapLoaded={handleMapLoaded}
         />
       </section>

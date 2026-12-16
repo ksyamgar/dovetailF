@@ -4,26 +4,28 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
+import { SiteSettings } from '@/types/project';
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  settings?: SiteSettings;
+}
+
+export const Header: React.FC<HeaderProps> = ({ settings }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
+  const brandName = settings?.practiceName || 'Dovetail Architecture';
+  const logoSrc = settings?.logoUrl || '/logo.png';
 
-  const toggleMobileMenu = () => {
-    setMobileMenuOpen(prev => !prev);
-  };
-
-  const closeMobileMenu = () => {
-    setMobileMenuOpen(false);
-  };
+  const toggleMobileMenu = () => setMobileMenuOpen((prev) => !prev);
+  const closeMobileMenu = () => setMobileMenuOpen(false);
 
   return (
     <header className="nav" id="site-nav">
       <div className="nav-inner">
-        <Link href="/" className="nav-logo-wrap" aria-label="Dovetail Architecture — Home">
+        <Link href="/" className="nav-logo-wrap" aria-label={`${brandName} — Home`}>
           <Image
-            src="/logo.png"
-            alt="Dovetail Architecture"
+            src={logoSrc}
+            alt={brandName}
             width={160}
             height={36}
             priority
@@ -32,10 +34,7 @@ export const Header: React.FC = () => {
           />
         </Link>
         <nav className="nav-links" id="nav-links" aria-label="Primary navigation">
-          <Link
-            href="/"
-            className={`nav-link ${pathname === '/' ? 'nav-link--active' : ''}`}
-          >
+          <Link href="/" className={`nav-link ${pathname === '/' ? 'nav-link--active' : ''}`}>
             Home
           </Link>
           <Link
@@ -49,6 +48,12 @@ export const Header: React.FC = () => {
             className={`nav-link ${pathname === '/approach' ? 'nav-link--active' : ''}`}
           >
             Approach
+          </Link>
+          <Link
+            href="/blog"
+            className={`nav-link ${pathname?.startsWith('/blog') ? 'nav-link--active' : ''}`}
+          >
+            Journal
           </Link>
           <Link
             href="/contact"
@@ -83,6 +88,9 @@ export const Header: React.FC = () => {
         </Link>
         <Link href="/approach" className="mobile-nav-link" onClick={closeMobileMenu}>
           Approach
+        </Link>
+        <Link href="/blog" className="mobile-nav-link" onClick={closeMobileMenu}>
+          Journal
         </Link>
         <Link href="/contact" className="mobile-nav-link" onClick={closeMobileMenu}>
           Contact

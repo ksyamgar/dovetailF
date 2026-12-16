@@ -1,0 +1,116 @@
+Paragraph 0:
+  Text: 1. Admin Panel Access Details
+  Images: []
+
+Paragraph 1:
+  Text: The admin portal has been equipped with an authentication gate:
+  Images: []
+
+Paragraph 2:
+  Text: Link / URL: http://localhost:3123/admin (or /admin in your browser)
+  Images: []
+
+Paragraph 3:
+  Text: Admin ID / Username: admin (or dovetail)
+  Images: []
+
+Paragraph 4:
+  Text: Password: admin (or dovetail2026)
+  Images: []
+
+Paragraph 5:
+  Text: 
+  Images: [('rId6', 'media/image1.png')]
+
+Paragraph 6:
+  Text: ✅ Make it like looks like navabr fonts no animation, no icon
+  Images: []
+
+Paragraph 8:
+  Text: ✅ remove explore projects
+  Images: [('rId7', 'media/image2.png')]
+
+Paragraph 9:
+  Text: ✅unbold it ans 3 states
+  Images: [('rId8', 'media/image3.png')]
+
+Paragraph 11:
+  Text: ✅rename color- detailed contour
+  Images: [('rId9', 'media/image4.png')]
+
+Paragraph 13:
+  Text: ✅remove elevation
+  Images: [('rId10', 'media/image5.png')]
+
+Paragraph 15:
+  Text: ✅zoomed in, north up, detailed contour
+  Images: [('rId11', 'media/image6.png')]
+
+Paragraph 17:
+  Text: ✅75% transparenct
+  Images: [('rId12', 'media/image7.png')]
+
+Paragraph 19:
+  Text: ✅9
+  Images: [('rId13', 'media/image8.png')]
+
+Paragraph 21:
+  Text: ✅resolve cliuster
+  Images: [('rId14', 'media/image9.png')]
+
+Paragraph 22:
+  Text: \✅remove north project
+  Images: [('rId15', 'media/image10.png')]
+
+Paragraph 24:
+  Text: ✅ remove tilt
+  Images: [('rId16', 'media/image11.png')]
+
+Paragraph 26:
+  Text: 
+  Images: [('rId17', 'media/image12.png')]
+
+Paragraph 27:
+  Text: ✅Filter don’t affect on Map
+  Images: []
+
+Paragraph 29:
+  Text: remove area✅
+  Images: [('rId18', 'media/image13.png')]
+
+Paragraph 31:
+  Text: reamoce size✅
+  Images: [('rId19', 'media/image14.png')]
+
+Paragraph 34:
+  Text: 
+  Images: [('rId20', 'media/image15.png')]
+
+Paragraph 35:
+  Text: ✅make contour as loading and below remove bar
+  Images: []
+
+Paragraph 38:
+  Text: ✅remove 3d
+  Images: [('rId21', 'media/image16.png')]
+
+Paragraph 40:
+  Text: 
+  Images: [('rId22', 'media/image17.png')]
+
+Paragraph 44:
+  Text: ✅ minimize it
+  Images: [('rId23', 'media/image18.png')]
+
+Paragraph 45:
+  Text: ✅Project-  In mobile mostly pictures
+  Images: []
+
+Paragraph 46:
+  Text: Make home screen of mobile more picture and interesting to scroll
+  Images: []
+
+Paragraph 47:
+  Text: 10-10-2026
+  Images: []
+

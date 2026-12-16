@@ -6,6 +6,7 @@ import '@/styles/contact.css';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { CustomCursor } from '@/components/ui/CustomCursor';
+import { getSiteSettings, getVisualizationSettings } from '@/lib/data/site';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -29,42 +30,75 @@ const dmMono = DM_Mono({
   display: 'swap',
 });
 
-export const metadata: Metadata = {
-  title: 'Dovetail Architecture — Himalayan Practice',
-  description:
-    'Dovetail Architecture — Himalayan architecture practice led by Ar. Karan Sharma. Conservation, adaptive reuse, interiors and landscape across the Western Himalayas.',
-  keywords: [
-    'Himalayan Architecture',
-    'Ar. Karan Sharma',
-    'Architectural Conservation',
-    'Palampur',
-    'Leh Ladakh',
-    'Adaptive Reuse',
-    'Sustainable Vernacular Architecture'
-  ],
-  authors: [{ name: 'Ar. Karan Sharma' }],
-  openGraph: {
-    title: 'Dovetail Architecture — Himalayan Practice',
-    description:
-      'Architecture rooted in place, crafted with clarity. Work across Himachal Pradesh, Ladakh, and the Western Himalayas.',
-    images: ['/logo.png'],
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await getSiteSettings();
+  const title = settings.seoDefaultTitle || `${settings.practiceName} — Himalayan Practice`;
+  const description = settings.seoDefaultDescription || settings.leadStatement;
+  const keywords = settings.seoKeywords
+    ? settings.seoKeywords.split(',').map((k) => k.trim()).filter(Boolean)
+    : ['Himalayan Architecture', 'Ar. Karan Sharma', 'Architectural Conservation'];
 
-export default function RootLayout({
+  return {
+    metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3123'),
+    title,
+    description,
+    keywords,
+    authors: [{ name: 'Ar. Karan Sharma' }],
+    openGraph: {
+      title,
+      description,
+      images: [settings.logoUrl || '/logo.png'],
+    },
+  };
+}
+
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const [settings, viz] = await Promise.all([
+    getSiteSettings(),
+    getVisualizationSettings(),
+  ]);
+
+  const themeVars = {
+    '--bg': viz.bgColor || '#faf9f5',
+    '--ink': viz.accentColor || '#111111',
+  } as React.CSSProperties;
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ArchitectureFirm',
+    name: settings.practiceName,
+    description: settings.seoDefaultDescription || settings.leadStatement,
+    email: settings.primaryEmail,
+    telephone: settings.primaryPhone,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: settings.mainStudioAddress,
+      addressCountry: 'IN',
+    },
+    geo: {
+      '@type': 'GeoCoordinates',
+      latitude: settings.coordinates.lat,
+      longitude: settings.coordinates.lng,
+    },
+  };
+
   return (
     <html lang="en" className={`${inter.variable} ${ebGaramond.variable} ${dmMono.variable}`}>
-      <body>
+      <body style={themeVars}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <CustomCursor />
         <div id="app">
           <main className="site-shell">
-            <Header />
+            <Header settings={settings} />
             {children}
-            <Footer />
+            <Footer settings={settings} />
           </main>
         </div>
       </body>

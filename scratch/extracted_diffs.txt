@@ -1,0 +1,834 @@
+=== COMMIT 4a0b09c: HomePageClient.tsx ===
+components/home/HomePageClient.tsx b/components/home/HomePageClient.tsx
+index 8b2d254..45709bc 100644
+--- a/components/home/HomePageClient.tsx
++++ b/components/home/HomePageClient.tsx
+@@ -1,6 +1,6 @@
+ 'use client';
+ 
+-import React, { useState, useMemo } from 'react';
++import React, { useState, useMemo, useCallback } from 'react';
+ import { Project } from '@/types/project';
+ import { testProjectFilterMatch } from '@/lib/data/projects';
+ import { ProjectMap } from '@/components/map/ProjectMap';
+@@ -45,14 +45,6 @@ const FILTER_GROUPS: FilterGroup[] = [
+       { key: 'uttarakhand', label: 'UTTARAKHAND' }
+     ]
+   },
+-  {
+-    key: 'area',
+-    label: 'AREA',
+-    items: [
+-      { key: 'mountain', label: 'MOUNTAIN (>1500m)' },
+-      { key: 'valley', label: 'VALLEY' }
+-    ]
+-  },
+   {
+     key: 'others',
+     label: 'OTHERS',
+@@ -60,22 +52,14 @@ const FILTER_GROUPS: FilterGroup[] = [
+       { key: 'completed', label: 'COMPLETED' },
+       { key: 'ongoing', label: 'ONGOING' }
+     ]
+-  },
+-  {
+-    key: 'size',
+-    label: 'SIZE',
+-    items: [
+-      { key: 'size-100', label: '< 100 m┬▓' },
+-      { key: 'size-500', label: '< 500 m┬▓' },
+-      { key: 'size-1000', label: '< 1,000 m┬▓' },
+-      { key: 'size-2000', label: '< 2,000 m┬▓' },
+-      { key: 'size-gt-2000', label: '> 2,000 m┬▓' }
+-    ]
+   }
+ ];
+ 
+ export const HomePageClient: React.FC<HomePageClientProps> = ({ projects }) => {
+   const [mapLoaded, setMapLoaded] = useState(false);
++  const handleMapLoaded = useCallback(() => {
++    setMapLoaded(true);
++  }, []);
+   const [activeFilter, setActiveFilter] = useState<string | null>(null);
+   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+ 
+@@ -160,38 +144,15 @@ export const HomePageClient: React.FC<HomePageClientProps> = ({ projects }) => {
+       >
+         <ProjectMap
+           projects={projects}
+-          onMapLoaded={() => setMapLoaded(true)}
+-          activeFilter={activeFilter}
+-          onFilterChange={setActiveFilter}
++          onMapLoaded={handleMapLoaded}
+         />
+       </section>
+ 
+       {/* WORK / PROJECT GRID (KKAA STYLE) */}
+       <section className="work-section" id="work">
+         <div className="kkaa-section-title-wrap">
+-          {/* Header Row: Left North Indicator Circle + Centered PROJECTS Title */}
++          {/* Header Row: Centered PROJECTS Title */}
+           <div className="kkaa-title-row">
+-            <div className="kkaa-title-north-icon" aria-hidden="true" title="True North">
+-              <svg
+-                width="28"
+-                height="28"
+-                viewBox="0 0 200 200"
+-                fill="none"
+-                xmlns="http://www.w3.org/2000/svg"
+-                className="projects-north-icon"
+-              >
+-                <circle cx="100" cy="100" r="95" stroke="currentColor" strokeWidth="2.5" />
+-                <line x1="100" y1="5" x2="100" y2="195" stroke="currentColor" strokeWidth="2.5" />
+-                <polyline
+-                  points="195 100 100 5 5 100"
+-                  stroke="currentColor"
+-                  strokeWidth="4.5"
+-                  strokeLinecap="round"
+-                  strokeLinejoin="bevel"
+-                />
+-                <circle cx="100" cy="100" r="6" fill="currentColor" />
+-              </svg>
+-            </div>
+             <h2 className="kkaa-section-title">PROJECTS</h2>
+           </div>
+ 
+
+
+=== COMMIT 4a0b09c: Preloader.tsx ===
+components/ui/Preloader.tsx b/components/ui/Preloader.tsx
+index 13eda31..0c67602 100644
+--- a/components/ui/Preloader.tsx
++++ b/components/ui/Preloader.tsx
+@@ -7,24 +7,43 @@ interface LoaderProps {
+   isMapReady?: boolean;
+ }
+ 
++const CONTOUR_PATHS = [
++  'M12 214 C130 184 98 92 220 108 S340 224 438 165 S525 42 640 94 S752 218 888 55',
++  'M12 228 C130 198 98 106 220 122 S340 238 438 179 S525 56 640 108 S752 232 888 69',
++  'M12 200 C130 170 98 78 220 94 S340 210 438 151 S525 28 640 80 S752 204 888 41',
++  'M20 242 C142 214 102 122 226 136 S350 252 446 191 S532 70 648 120 S762 246 892 84',
++  'M20 186 C138 154 98 66 214 80 S330 196 428 139 S516 16 632 68 S742 190 884 26',
++  'M30 170 C142 140 110 52 218 68 S330 180 418 126 S508 4 626 56 S748 174 878 14',
++  'M36 256 C158 224 116 140 238 150 S358 270 454 205 S542 86 660 132 S770 260 896 104'
++];
++
++const PATH_LENGTH = 1200;
++
++// Subtly staggered progress so the contours trace organically across from left to right
++const getStrokeOffset = (index: number, pct: number) => {
++  const startOffset = index * 1.5;
++  const progressRatio = Math.max(0, Math.min(1, (pct - startOffset) / (100 - startOffset)));
++  return Math.round(PATH_LENGTH * (1 - progressRatio));
++};
++
+ export const Preloader: React.FC<LoaderProps> = ({ onComplete, isMapReady }) => {
+   const [percent, setPercent] = useState(0);
+-  const [statusText, setStatusText] = useState('INITIALIZING CORE');
++  const [statusText, setStatusText] = useState('CALIBRATING TERRAIN ELEVATION');
+   const [isHidden, setIsHidden] = useState(false);
+   const [isRemoved, setIsRemoved] = useState(false);
+ 
+   useEffect(() => {
+     let currentPct = 0;
+-    let targetPct = 18;
++    let targetPct = 25;
+     let isDone = false;
+     const startTime = Date.now();
+-    const MIN_DISPLAY_TIME = 2400; // 2.4s for full contour trace and branding rise
++    const MIN_DISPLAY_TIME = 2200; // 2.2s for smooth full contour drawing
+ 
+     const stages = [
+-      { target: 32, text: 'INITIALIZING CORE', delay: 200 },
+-      { target: 58, text: 'CALIBRATING TERRAIN ELEVATION', delay: 650 },
+-      { target: 78, text: 'MAPPING TOPOGRAPHIC CONTOURS', delay: 1200 },
+-      { target: 92, text: 'PREPARING HIMALAYAN SITES', delay: 1750 }
++      { target: 40, text: 'INITIALIZING REGIONAL MODEL', delay: 200 },
++      { target: 65, text: 'CALIBRATING TERRAIN ELEVATION', delay: 650 },
++      { target: 85, text: 'MAPPING TOPOGRAPHIC CONTOURS', delay: 1200 },
++      { target: 96, text: 'PREPARING HIMALAYAN SITES', delay: 1700 }
+     ];
+ 
+     stages.forEach((st) => {
+@@ -38,7 +57,7 @@ export const Preloader: React.FC<LoaderProps> = ({ onComplete, isMapReady }) =>
+ 
+     const interval = setInterval(() => {
+       if (currentPct < targetPct) {
+-        currentPct += (targetPct - currentPct) * 0.22 + 0.5;
++        currentPct += (targetPct - currentPct) * 0.22 + 0.6;
+         if (currentPct > targetPct) currentPct = targetPct;
+         setPercent(Math.round(currentPct));
+       }
+@@ -68,7 +87,6 @@ export const Preloader: React.FC<LoaderProps> = ({ onComplete, isMapReady }) =>
+     if (isMapReady) {
+       finish();
+     } else {
+-      // Fallback timeout after 4.5s
+       const fallback = setTimeout(finish, 4500);
+       return () => {
+         clearInterval(interval);
+@@ -92,34 +110,37 @@ export const Preloader: React.FC<LoaderProps> = ({ onComplete, isMapReady }) =>
+     >
+       <div className="loader-grid"></div>
+       <div className="loader-brand">
+-        {/* Contour Animation directly above logo */}
+-        <div className="loader-contour-wrap" aria-hidden="true">
++        {/* Dynamic Topographic Contours Acting As Loading Progress Indicator */}
++        <div className="loader-contour-wrap">
+           <svg className="trace" viewBox="0 0 900 260" aria-hidden="true">
+-            <path d="M12 214 C130 184 98 92 220 108 S340 224 438 165 S525 42 640 94 S752 218 888 55" />
+-            <path d="M12 228 C130 198 98 106 220 122 S340 238 438 179 S525 56 640 108 S752 232 888 69" />
+-            <path d="M12 200 C130 170 98 78 220 94 S340 210 438 151 S525 28 640 80 S752 204 888 41" />
+-            <path d="M20 242 C142 214 102 122 226 136 S350 252 446 191 S532 70 648 120 S762 246 892 84" />
+-            <path d="M20 186 C138 154 98 66 214 80 S330 196 428 139 S516 16 632 68 S742 190 884 26" />
+-            <path d="M30 170 C142 140 110 52 218 68 S330 180 418 126 S508 4 626 56 S748 174 878 14" />
+-            <path d="M36 256 C158 224 116 140 238 150 S358 270 454 205 S542 86 660 132 S770 260 896 104" />
++            {/* Background Faint Guide Topography */}
++            {CONTOUR_PATHS.map((d, i) => (
++              <path key={`guide-${i}`} d={d} className="guide-contour" />
++            ))}
++            {/* Dynamic Active Contours Tracking Load Progress */}
++            {CONTOUR_PATHS.map((d, i) => (
++              <path
++                key={`progress-${i}`}
++                d={d}
++                className="progress-contour"
++                style={{ strokeDashoffset: `${getStrokeOffset(i, percent)}px` }}
++              />
++            ))}
+           </svg>
+         </div>
+ 
++        {/* Clean Frameless Loading Status Text Below Contour Animation */}
++        <div className="loader-contour-status" role="status" aria-live="polite">
++          <span className="contour-status-dot" aria-hidden="true"></span>
++          <span className="contour-status-text">{statusText}</span>
++          <span className="contour-status-sep" aria-hidden="true">┬╖</span>
++          <span className="contour-status-pct">{percent}%</span>
++        </div>
++
+         {/* Dovetail Logo */}
+         <div className="loader-logo-wrap">
+           <img src="/logo.png" alt="Dovetail Architecture" className="loader-logo" />
+         </div>
+-
+-        {/* Loading Progress Bar */}
+-        <div className="loader-progress-wrap" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+-          <div className="loader-progress-track">
+-            <div className="loader-progress-bar" style={{ width: `${percent}%` }}></div>
+-          </div>
+-          <div className="loader-progress-meta">
+-            <span className="loader-progress-status">{statusText}</span>
+-            <span className="loader-progress-val">{percent}%</span>
+-          </div>
+-        </div>
+       </div>
+     </div>
+   );
+
+
+=== COMMIT 4a0b09c: CustomCursor.tsx ===
+components/ui/CustomCursor.tsx b/components/ui/CustomCursor.tsx
+index 174a38a..0699f70 100644
+--- a/components/ui/CustomCursor.tsx
++++ b/components/ui/CustomCursor.tsx
+@@ -15,10 +15,13 @@ export const CustomCursor: React.FC = () => {
+     if (!cursor) return;
+ 
+     let isVisible = false;
++    let pendingHoverTarget: HTMLElement | null = null;
++    let hoverRafId: number | null = null;
++    let lastHoverTarget: HTMLElement | null = null;
+ 
++    // Direct hardware-accelerated transform update without layout thrashing
+     const updatePosition = (e: MouseEvent) => {
+-      cursor.style.left = `${e.clientX}px`;
+-      cursor.style.top = `${e.clientY}px`;
++      cursor.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+ 
+       if (!isVisible) {
+         cursor.classList.add('is-visible');
+@@ -34,6 +37,7 @@ export const CustomCursor: React.FC = () => {
+     const handleMouseLeave = () => {
+       cursor.classList.remove('is-visible', 'is-hovering-link', 'is-hovering-pin', 'is-hovering-img');
+       isVisible = false;
++      lastHoverTarget = null;
+     };
+ 
+     const handleMouseDown = () => {
+@@ -44,52 +48,36 @@ export const CustomCursor: React.FC = () => {
+       cursor.classList.remove('is-clicking');
+     };
+ 
+-    // Hover states on interactive elements for subtle cursor feedback
+-    const handleMouseOver = (e: MouseEvent) => {
+-      const target = e.target as HTMLElement | null;
+-      if (!target) return;
++    // Throttled hover detector: runs at most once per display frame and caches last element
++    const processHover = () => {
++      hoverRafId = null;
++      const target = pendingHoverTarget;
++      if (!target || target === lastHoverTarget) return;
++      lastHoverTarget = target;
+ 
+-      // Map pins & clusters
+-      if (target.closest('.map-pin') || target.closest('.map-cluster-pin')) {
++      // 1. Map pins & clusters
++      if (target.closest('.map-pin, .map-cluster-pin, .city-marker')) {
+         cursor.classList.add('is-hovering-pin');
+         cursor.classList.remove('is-hovering-link', 'is-hovering-img');
+         return;
+       }
+ 
+-      // Photos / gallery items / drawings / thumbnails
++      // 2. Photos / gallery items / drawings / thumbnails
+       if (
+-        target.closest('.kkaa-photo-item') ||
+-        target.closest('.kkaa-hero-image-wrap') ||
+-        target.closest('.panel-photo-thumb') ||
+-        target.closest('.panel-hero') ||
+-        target.closest('.panel-drawing-thumb') ||
+-        target.closest('.panel-drawings-band')
++        target.closest(
++          '.kkaa-photo-item, .kkaa-hero-image-wrap, .panel-photo-thumb, .panel-hero, .panel-drawing-thumb, .panel-drawings-band'
++        )
+       ) {
+         cursor.classList.add('is-hovering-img');
+         cursor.classList.remove('is-hovering-pin', 'is-hovering-link');
+         return;
+       }
+ 
+-      // Project cards, links, buttons, toggles, controls, inputs, nav
++      // 3. Project cards, links, buttons, toggles, controls, inputs, nav
+       if (
+-        target.closest('.project-card-kkaa') ||
+-        target.closest('.related-card') ||
+-        target.closest('a') ||
+-        target.closest('button') ||
+-        target.closest('.legend-item') ||
+-        target.closest('[role="button"]') ||
+-        target.closest('label') ||
+-        target.closest('input') ||
+-        target.closest('select') ||
+-        target.closest('textarea') ||
+-        target.closest('.map-control-toggle') ||
+-        target.closest('.map-control-btn') ||
+-        target.closest('.panel-close-btn') ||
+-        target.closest('.nav-link') ||
+-        target.closest('.filter-btn') ||
+-        target.closest('.map-discipline') ||
+-        target.closest('.panel-hero-actions') ||
+-        target.closest('.cluster-core')
++        target.closest(
++          'a, button, .project-card-kkaa, .related-card, .legend-item, [role="button"], label, input, select, textarea, .map-control-toggle, .map-control-btn, .panel-close-btn, .nav-link, .filter-btn, .map-discipline, .panel-hero-actions, .cluster-badge-pill'
++        )
+       ) {
+         cursor.classList.add('is-hovering-link');
+         cursor.classList.remove('is-hovering-pin', 'is-hovering-img');
+@@ -100,14 +88,22 @@ export const CustomCursor: React.FC = () => {
+       cursor.classList.remove('is-hovering-link', 'is-hovering-pin', 'is-hovering-img');
+     };
+ 
++    const handleMouseOver = (e: MouseEvent) => {
++      pendingHoverTarget = e.target as HTMLElement | null;
++      if (!hoverRafId) {
++        hoverRafId = requestAnimationFrame(processHover);
++      }
++    };
++
+     window.addEventListener('mousemove', updatePosition, { passive: true });
+     window.addEventListener('mouseenter', handleMouseEnter);
+     document.addEventListener('mouseleave', handleMouseLeave);
+     window.addEventListener('mousedown', handleMouseDown);
+     window.addEventListener('mouseup', handleMouseUp);
+-    document.addEventListener('mouseover', handleMouseOver);
++    document.addEventListener('mouseover', handleMouseOver, { passive: true });
+ 
+     return () => {
++      if (hoverRafId) cancelAnimationFrame(hoverRafId);
+       window.removeEventListener('mousemove', updatePosition);
+       window.removeEventListener('mouseenter', handleMouseEnter);
+       document.removeEventListener('mouseleave', handleMouseLeave);
+
+
+=== COMMIT 4a0b09c: app/admin/page.tsx ===
+app/admin/page.tsx b/app/admin/page.tsx
+index fbf3d1d..6421a08 100644
+--- a/app/admin/page.tsx
++++ b/app/admin/page.tsx
+@@ -1,14 +1,111 @@
+ 'use client';
+ 
+-import React, { useState } from 'react';
++import React, { useState, useEffect } from 'react';
+ import { INITIAL_PROJECTS } from '@/lib/data/projects';
+ import { Project } from '@/types/project';
+ 
+ export default function AdminPage() {
++  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
++  const [usernameInput, setUsernameInput] = useState('');
++  const [passwordInput, setPasswordInput] = useState('');
++  const [loginError, setLoginError] = useState('');
++  const [isClient, setIsClient] = useState(false);
++
+   const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
+   const [activeTab, setActiveTab] = useState<'projects' | 'inquiries' | 'settings'>('projects');
+   const [editingProject, setEditingProject] = useState<Project | null>(null);
+ 
++  useEffect(() => {
++    setIsClient(true);
++    if (typeof window !== 'undefined') {
++      const auth = sessionStorage.getItem('dovetail_admin_auth');
++      if (auth === 'true') {
++        setIsAuthenticated(true);
++      }
++    }
++  }, []);
++
++  const handleLogin = (e: React.FormEvent) => {
++    e.preventDefault();
++    const u = usernameInput.trim().toLowerCase();
++    const p = passwordInput.trim();
++
++    if ((u === 'admin' || u === 'dovetail') && (p === 'admin' || p === 'dovetail2026' || p === 'admin123')) {
++      setIsAuthenticated(true);
++      sessionStorage.setItem('dovetail_admin_auth', 'true');
++      setLoginError('');
++    } else {
++      setLoginError('Invalid ID or Password. Try ID: admin | Password: admin');
++    }
++  };
++
++  const handleLogout = () => {
++    setIsAuthenticated(false);
++    sessionStorage.removeItem('dovetail_admin_auth');
++    setUsernameInput('');
++    setPasswordInput('');
++  };
++
++  if (!isClient) return null;
++
++  if (!isAuthenticated) {
++    return (
++      <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '60px 24px' }}>
++        <div style={{ width: '100%', maxWidth: '380px', padding: '40px', background: '#fff', border: '1px solid var(--line)', boxShadow: '0 8px 32px rgba(0,0,0,0.05)' }}>
++          <div style={{ textAlign: 'center', marginBottom: '28px' }}>
++            <img src="/logo.png" alt="Dovetail Architecture" style={{ height: '36px', margin: '0 auto 16px', display: 'block' }} />
++            <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', letterSpacing: '0.16em', color: 'var(--muted)', textTransform: 'uppercase' }}>
++              Studio Content Management Portal
++            </span>
++          </div>
++
++          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px', fontFamily: 'var(--mono)', fontSize: '11px' }}>
++            <div>
++              <label style={{ display: 'block', color: 'var(--muted)', marginBottom: '6px', fontSize: '9.5px', letterSpacing: '0.08em' }}>
++                ADMIN ID / USERNAME
++              </label>
++              <input
++                type="text"
++                autoFocus
++                value={usernameInput}
++                onChange={(e) => setUsernameInput(e.target.value)}
++                placeholder="admin"
++                style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--line)', background: '#faf9f6', outline: 'none', fontFamily: 'var(--mono)', fontSize: '12px', boxSizing: 'border-box' }}
++              />
++            </div>
++
++            <div>
++              <label style={{ display: 'block', color: 'var(--muted)', marginBottom: '6px', fontSize: '9.5px', letterSpacing: '0.08em' }}>
++                PASSWORD
++              </label>
++              <input
++                type="password"
++                value={passwordInput}
++                onChange={(e) => setPasswordInput(e.target.value)}
++                placeholder="ΓÇóΓÇóΓÇóΓÇóΓÇóΓÇóΓÇóΓÇó"
++                style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--line)', background: '#faf9f6', outline: 'none', fontFamily: 'var(--mono)', fontSize: '12px', boxSizing: 'border-box' }}
++              />
++            </div>
++
++            {loginError && (
++              <p style={{ color: '#d32f2f', margin: '2px 0 0', fontSize: '10px', fontFamily: 'var(--mono)' }}>
++                {loginError}
++              </p>
++            )}
++
++            <button
++              type="submit"
++              className="hero-statement-cta"
++              style={{ width: '100%', justifyContent: 'center', padding: '12px', marginTop: '6px', cursor: 'pointer', boxSizing: 'border-box' }}
++            >
++              AUTHENTICATE & ENTER
++            </button>
++          </form>
++        </div>
++      </div>
++    );
++  }
++
+   const togglePublish = (id: string) => {
+     setProjects(prev =>
+       prev.map(p => (p.id === id ? { ...p, published: !p.published } : p))
+@@ -74,6 +171,20 @@ export default function AdminPage() {
+           >
+             SETTINGS
+           </button>
++          <button
++            onClick={handleLogout}
++            style={{
++              padding: '8px 16px',
++              fontFamily: 'var(--mono)',
++              fontSize: '11px',
++              border: '1px solid rgba(211, 47, 47, 0.4)',
++              backgroundColor: 'transparent',
++              color: '#d32f2f',
++              cursor: 'pointer'
++            }}
++          >
++            LOGOUT
++          </button>
+         </div>
+       </header>
+ 
+
+
+=== COMMIT 4a0b09c: ProjectMap.tsx highlights ===
+ import { testProjectFilterMatch } from '@/lib/data/projects';
+ // Elevation-Tiered Color Ramp (Opt-in Color Mode)
+ // Contour Density Presets (Level 1: Sparse -> Level 2: Low Default -> Level 5: High)
+ const DENSITY_PRESETS: Record<number, Record<number, [number, number]>> = {
+@@ -87,25 +115,13 @@ const DENSITY_PRESETS: Record<number, Record<number, [number, number]>> = {
+@@ -113,33 +129,53 @@ const DENSITY_PRESETS: Record<number, Record<number, [number, number]>> = {
+   onFilterChange?: (filter: string | null) => void;
+   activeFilter: externalFilter,
+   const clusterMarkersRef = useRef<Marker[]>([]);
++  const headerNorthRef = useRef<HTMLDivElement>(null);
+-  const [elevation, setElevation] = useState<string>('ELEV ΓÇö ΓÇö');
++      .filter((y) => !isNaN(y) && y > 2000);
++      }).filter(Boolean)
++    ).size;
+   const [internalFilter, setInternalFilter] = useState<string | null>(null);
+   const activeFilter = externalFilter !== undefined ? externalFilter : internalFilter;
+   // Compensates for 3D terrain elevation under pitched perspective view.
+-  // In MapLibre GL, an elevated point at altitude `elevM` tilted at `pitchDeg` projects upward
+-        turntableTargetRef.current.elevation,
++      // Synchronize True North indicator with current camera rotation & 3D perspective pitch
++      if (headerNorthRef.current) {
++        headerNorthRef.current.style.transform = `perspective(350px) rotateX(${pitch}deg) rotateZ(${rot}deg)`;
++      // Only set terrain if not already active to avoid clearing GPU elevation mesh buffers
++      // Ensure contour lines and elevation labels remain visible on 3D topography
++      // Restore contour lines and elevation labels for 2D overview
+-    // Instantly hide city markers and regional cluster badges on 3D inspection
+     clusterMarkersRef.current.forEach(marker => {
+-    // Instantly hide 2D pins, clusters, labels, and boundary lines on the very frame of the click
+-    // Query elevation from already-preloaded DEM terrain (with fallback to project metadata)
+-    const demElev = map.queryTerrainElevation([lng, lat]);
++    if (headerNorthRef.current) {
++      headerNorthRef.current.style.transform = 'perspective(350px) rotateX(0deg) rotateZ(0deg)';
++  const handleResetBearing = useCallback(() => {
+   const clearFilter = useCallback(() => {
+     if (onFilterChange) {
+       onFilterChange(null);
+-  const handleFilterClick = useCallback((categoryKey: string) => {
+-    const next = activeFilter === categoryKey ? null : categoryKey;
+-    if (onFilterChange) {
+-      onFilterChange(next);
+-      setInternalFilter(next);
+-  }, [activeFilter, onFilterChange]);
+-  // Update pin filter dimming, highlighting, and camera positioning across all markers
++  const applyFilterToMap = useCallback((filter: string | null) => {
+-      const isMatch = testProjectFilterMatch(proj, activeFilter);
++      const isMatch = testProjectFilterMatch(proj, filter);
+-      if (!activeFilter || isMatch) {
++      if (!filter) {
+-        if (activeFilter) {
++        el.style.filter = '';
++        el.style.filter = 'none';
++        el.style.filter = 'grayscale(0.65)';
+     // 2. Update Kangra regional cluster marker
+     clusterMarkersRef.current.forEach((clusterMarker) => {
+       const kangraList = (clusterMarker as any)._kangraProjects as Project[] | undefined;
++      const kangraIds = (clusterMarker as any)._kangraProjectIds as Set<string> | undefined;
+       const el = clusterMarker.getElement();
+-      const matchingInCluster = kangraList.filter(p => testProjectFilterMatch(p, activeFilter));
++      const matchingInCluster = kangraList.filter(p => testProjectFilterMatch(p, filter));
+       const countEl = el.querySelector('.cluster-num');
+-        countEl.textContent = String(activeFilter ? matchingInCluster.length : kangraList.length);
++        countEl.textContent = String(filter ? matchingInCluster.length : kangraList.length);
+-      if (!activeFilter || matchingInCluster.length > 0) {
++      const showClusterByZoom = map.getZoom() < 9.5;
++      if (!filter) {
+-        if (activeFilter) {
++        el.style.filter = '';
++        el.style.display = showClusterByZoom ? 'flex' : 'none';
++            m.getElement().style.display = showClusterByZoom ? 'none' : 'block';
++      } else if (matchingInCluster.length > 0) {
++        el.style.filter = 'none';
++        // If only 1-2 projects in Kangra match the active filter, uncluster and reveal their pins directly
++        if (matchingInCluster.length <= 2) {
++          const matchIdSet = new Set(matchingInCluster.map(p => p.id));
++          el.style.display = showClusterByZoom ? 'flex' : 'none';
++        el.style.filter = 'grayscale(0.9)';
+-      if (activeFilter) {
+-        const matching = projects.filter(p => testProjectFilterMatch(p, activeFilter));
++    // 3. Office marker subtle dimming when typology filter is active
++      if (!filter) {
++    if (filter) {
++      const matching = projects.filter(p => testProjectFilterMatch(p, filter));
+-      } else if (prevFilterRef.current) {
+-        // Returned to all projects after active filter
++    } else if (prevFilterRef.current) {
+-    prevFilterRef.current = activeFilter || null;
+-  }, [activeFilter, projects, fitAllPoints]);
++    prevFilterRef.current = filter || null;
++  const handleFilterClick = useCallback((categoryKey: string) => {
++    const next = activeFilter === categoryKey ? null : categoryKey;
++    if (onFilterChange) {
++      onFilterChange(next);
++      setInternalFilter(next);
++    applyFilterToMap(next);
++  }, [activeFilter, onFilterChange, applyFilterToMap]);
++  // Update pin filter dimming, highlighting, and camera positioning whenever activeFilter changes
++    applyFilterToMap(activeFilter);
++  }, [activeFilter, applyFilterToMap]);
++          // 5. Contour Elevation Number Details ΓÇö Clean, uncluttered altitude numbers only along major index contours
++            filter: ['>', ['get', 'level'], 0], // Only show altitude numbers on major index contours
++              'text-size': [
+-        const elev = map.queryTerrainElevation(e.lngLat);
+-          setElevation(`ELEV ${Math.round(elev).toLocaleString()} M`);
+-          setElevation('ELEV ΓÇö ΓÇö');
+-        setElevation('ELEV ΓÇö ΓÇö');
+       if (target && (target.closest('.map-pin') || target.closest('.map-cluster-pin') || target.closest('#project-panel') || target.closest('.map-view-controls') || target.closest('.map-zoom-controls'))) {
+       if ((e.target as HTMLElement)?.closest('.map-pin') || (e.target as HTMLElement)?.closest('.map-cluster-pin')) {
+-      // 4. Render Regional Kangra Cluster Pin
++      // 4. Render Regional Kangra Cluster Pin (Covering all Kangra Valley projects)
+       const kangraProjects = projects.filter(p =>
+         const clusterEl = document.createElement('div');
+-        clusterEl.className = 'map-cluster-pin';
++        clusterEl.className = 'map-cluster-pin map-cluster-bubble';
+         clusterEl.setAttribute('role', 'button');
+         clusterEl.setAttribute('tabindex', '0');
+         clusterEl.setAttribute('aria-label', `${kangraProjects.length} Projects in Kangra Valley`);
+         clusterEl.innerHTML = `
+           <div class="cluster-beacon-ring"></div>
+-          <div class="cluster-core">
+-            <span class="cluster-num">${kangraProjects.length}</span>
+-            <span class="cluster-tag">PROJ</span>
++          <div class="cluster-badge-pill">
++            <span class="cluster-badge-count cluster-num">${kangraProjects.length}</span>
++            <span class="cluster-badge-tag">PROJECTS</span>
+           <div class="cluster-tooltip">
+         clusterEl.addEventListener('click', (ev) => {
+-        // Position Kangra Valley regional cluster at Kangra (76.28┬░E, 32.10┬░N), giving generous distance (~70px) from Palampur Studio (76.54┬░E, 32.12┬░N)
++        // Position cluster badge at the western center of Kangra Valley to avoid overlap with Palampur Studio
++        const clusterLng = (minLng + centerLng) / 2;
++        const clusterLat = centerLat;
+         const clusterMarker = new maplibregl.Marker({ element: clusterEl, anchor: 'center' })
++          .setLngLat([clusterLng, clusterLat])
+         (clusterMarker as any)._kangraProjects = kangraProjects;
++        (clusterMarker as any)._kangraProjectIds = kangraProjectIds;
+         clusterMarkersRef.current.push(clusterMarker);
+-        // Toggle cluster vs individual pins based on zoom
++        // Dynamically size the transparent cluster bubble to cover all points in its geographic range
++        const updateClusterVisuals = () => {
+           const showCluster = z < 9.5;
+           clusterEl.style.display = showCluster ? 'flex' : 'none';
++          if (showCluster) {
++            clusterEl.style.width = `${diameter}px`;
++            clusterEl.style.height = `${diameter}px`;
++            clusterEl.style.borderRadius = '50%';
++          // Strict hiding: Only show individual project pins when unclustered (zoomed in)
+               m.getElement().style.display = showCluster ? 'none' : 'block';
++        map.on('zoom', updateClusterVisuals);
++        map.on('move', updateClusterVisuals);
++        updateClusterVisuals();
++      // Synchronize True North indicator with map rotation and 3D perspective pitch
++      const updateNorthIndicators = () => {
++        if (headerNorthRef.current) {
++          headerNorthRef.current.style.transform = `perspective(350px) rotateX(${currentPitch}deg) rotateZ(${rot}deg)`;
++      map.on('rotate', updateNorthIndicators);
++      map.on('pitch', updateNorthIndicators);
++      map.on('move', updateNorthIndicators);
++      updateNorthIndicators();
++      if (activeFilter) {
++        applyFilterToMap(activeFilter);
+-          <span className="north-marker" aria-label="North indicator">
+-            <img src="/mouseicon.svg" alt="North indicator" className="north-symbol-img" />
+-            <span className="north-label">N</span>
++        {/* Fixed Top-Right 3D Architectural North Compass (Dynamic Rotation & 3D Perspective) */}
++          className={`map-3d-north-widget ${isPanelOpen ? 'has-panel-open' : ''}`}
++          id="map-3d-north-compass"
++          onClick={handleResetBearing}
++              handleResetBearing();
++          title="True North ┬╖ Click to Reset Bearing (0┬░)"
++          aria-label="True North Indicator"
++              ref={headerNorthRef}
++              <img src="/mouseicon.svg" alt="North indicator" className="compass-3d-svg" />
+-            title="Reset Map to Default Fit Points (Esc)"
+-            onClick={resetMap}
+-            <span>RESET MAP</span>
++          <div className="map-controls-cluster">
++            {/* Left Stack: Reset Map (Top) & Options (Bottom) */}
++                title="Reset Map to Default Fit Points (Esc)"
++                onClick={resetMap}
++                <span>RESET MAP</span>
+-              title={showContourColors ? "Switch Contours to Monochrome B&W" : "Switch Contours to Elevation Color"}
++              title={showContourColors ? "Switch Contours to Architectural Monochrome (B&W)" : "Show Elevation Tiers (Altitude-based contour colors)"}
++              <span>ELEVATION TIERS</span>
+-      {/* Map Footer with horizontal filterable legend and elevation */}
++            {activeFilter ? (
++                className="legend-reset-btn"
++                id="legend-reset-btn"
++                title="Reset active filter"
++                onClick={clearFilter}
++                RESET
+               const isSelected = activeFilter === cat.key;
+                   data-filter={cat.key}
+                   aria-label={`Filter by ${cat.label}`}
+                   onClick={() => handleFilterClick(cat.key)}
+-                    background: isSelected ? 'rgba(17, 17, 17, 0.08)' : 'transparent',
+-                  <span className="legend-item-name" style={{ fontFamily: 'var(--mono)', fontSize: '8px', letterSpacing: '0.08em' }}>{cat.label}</span>
+-                  <span className="legend-count" style={{ fontFamily: 'var(--mono)', fontSize: '7px', color: 'var(--muted)' }}>{cat.count}</span>
+-            {activeFilter && (
+-                className="legend-reset-btn"
+-                id="legend-reset-btn"
+-                title="Reset filter"
+-                onClick={clearFilter}
+-                  fontSize: '7.5px',
+-                  background: 'transparent',
+-                RESET
+-        <span id="elevationReadout" className="map-elevation-readout">
+-          {elevation}
+
+=== COMMIT 107a550: Highlights ===
+File: app/projects/[slug]/page.tsx b/app/projects/[slug]/page.tsx
+       {/* Hero Image */}
++      <div className="project-detail-hero">
+           src={project.heroImage}
++          className="project-hero-img"
++      {/* Two Column Layout: Specifications + Quote (Left) & Summary (Right) */}
++        {/* Left: Spec Sheet + Quote */}
++        <aside className="project-specs-aside">
++          <h2 className="project-specs-heading">ARCHITECTURAL SPECIFICATIONS</h2>
++          <div className="project-specs-list">
++          {/* Quote placed below specifications */}
++            <div className="project-specs-quote">
++              <blockquote className="project-quote-text">
++              </blockquote>
+-      {/* Image Gallery */}
++      {/* Image Gallery (Centered with full mobile width and zero overflow) */}
++        <section className="project-gallery-section">
++          <h2 className="project-gallery-heading">
+             PROJECT GALLERY & FIELD DOCUMENTATION
++          <div className="project-gallery-grid">
++              <div key={i} className="project-gallery-item">
++                  className="project-gallery-img"
+File: components/map/ProjectMap.tsx b/components/map/ProjectMap.tsx
+File: components/projects/ProjectCard.tsx b/components/projects/ProjectCard.tsx
+components/projects/ProjectCard.tsx b/components/projects/ProjectCard.tsx
+--- a/components/projects/ProjectCard.tsx
++++ b/components/projects/ProjectCard.tsx
+@@ -84,14 +84,16 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, viewMode = 'g
+         <span className="card-year">{project.year}</span>
+       <div className="card-title-row">
+-          className="card-dot"
+-        <h3 className="card-title">{project.name}</h3>
++        <div className="card-title-left">
++            className="card-dot"
++          <h3 className="card-title">{project.name}</h3>
++        <div className="card-typology">{project.type}</div>
+-      <div className="card-typology">{project.type}</div>
+         <p className="card-lead-excerpt">&ldquo;{project.lead}&rdquo;</p>
+File: components/ui/CustomCursor.tsx b/components/ui/CustomCursor.tsx
++      // Dark surface detection: footer, dark CTA buttons, dark drawing thumb, dark cards
+       // 3. Project cards, links, buttons, toggles, controls, inputs, nav
+-          'a, button, .project-card-kkaa, .related-card, .legend-item, [role="button"], label, input, select, textarea, .map-control-toggle, .map-control-btn, .panel-close-btn, .nav-link, .filter-btn, .map-discipline, .panel-hero-actions, .cluster-badge-pill'
++          'a, button, .project-card-kkaa, .related-card, .legend-item, [role="button"], label, input, select, textarea, .map-control-toggle, .map-control-btn, .panel-close-btn, .nav-link, .filter-btn, .panel-hero-actions, .cluster-badge-pill'
+File: public/cursor.js b/public/cursor.js
++      // Dark surface detection: footer, dark CTA buttons, dark drawing thumb, dark cards
+-          '.project-card-kkaa, .related-card, a, button, .legend-item, [role="button"], label, input, .map-control-toggle, .map-discipline, .filter-btn, .panel-close-btn'
++          '.project-card-kkaa, .related-card, a, button, .legend-item, [role="button"], label, input, .map-control-toggle, .filter-btn, .panel-close-btn'
+File: public/styles.css b/public/styles.css
+   scroll-behavior: smooth;
+   .panel-hero-actions a,
+   .panel-hero-actions button,
+ .card-title-row {
++.card-title-left {
++  .card-img-wrap {
++  .card-meta-row {
++  .card-title-row {
++  .card-title-left {
++  .card-dot {
++  .card-title {
++  .card-typology {
++.project-detail-hero {
++.project-hero-img {
++.project-specs-aside {
++.project-specs-heading {
++.project-specs-list {
++.project-specs-quote {
++.project-quote-text {
++/* Project Gallery */
++.project-gallery-section {
++.project-gallery-heading {
++.project-gallery-grid {
++.project-gallery-item {
++.project-gallery-img {
++/* Responsive for Mobile */
++  .project-detail-hero {
++  /* Two Column Layout on Mobile: Specs+Quote on Left, Summary on Right */
++  .project-specs-aside {
++  .project-specs-heading {
++  .project-specs-list {
++  .project-specs-quote {
++  .project-quote-text {
++  /* Mobile Gallery: Perfectly Centered Images */
++  .project-gallery-section {
++  .project-gallery-heading {
++  .project-gallery-grid {
++  .project-gallery-item {
++  .project-gallery-img {
+File: styles/globals.css b/styles/globals.css
+   scroll-behavior: smooth;
+   .panel-hero-actions a,
+   .panel-hero-actions button,
+ .card-title-row {
++.card-title-left {
++  .card-img-wrap {
++  .card-meta-row {
++  .card-title-row {
++  .card-title-left {
++  .card-dot {
++  .card-title {
++  .card-typology {
++.project-detail-hero {
++.project-hero-img {
++.project-specs-aside {
++.project-specs-heading {
++.project-specs-list {
++.project-specs-quote {
++.project-quote-text {
++/* Project Gallery */
++.project-gallery-section {
++.project-gallery-heading {
++.project-gallery-grid {
++.project-gallery-item {
++.project-gallery-img {
++/* Responsive for Mobile */
++  .project-detail-hero {
++  /* Two Column Layout on Mobile: Specs+Quote on Left, Summary on Right */
++  .project-specs-aside {
++  .project-specs-heading {
++  .project-specs-list {
++  .project-specs-quote {
++  .project-quote-text {
++  /* Mobile Gallery: Perfectly Centered Images */
++  .project-gallery-section {
++  .project-gallery-heading {
++  .project-gallery-grid {
++  .project-gallery-item {
++  .project-gallery-img {
+File: styles/projects.css b/styles/projects.css
++  .project-grid-kkaa.view-grid-big .card-title,
++  .project-grid-kkaa.view-grid-small .card-title {
