@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { SiteSettings } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
+import { notify } from '@/lib/ui/notify';
 
 interface Props {
   settings: SiteSettings;
@@ -22,6 +23,14 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
     configured: false,
   });
   const [emailSavedMsg, setEmailSavedMsg] = useState<string | null>(null);
+  const [secCfg, setSecCfg] = useState({
+    username: 'admin',
+    adminEmail: settings.primaryEmail || 'Studio@dovetailarchitecture.in',
+    requireEmail2FA: false,
+    currentPassword: '',
+    newPassword: '',
+  });
+  const [secMsg, setSecMsg] = useState<{ text: string; ok: boolean } | null>(null);
 
   useEffect(() => {
     fetch('/api/email/send')
@@ -36,27 +45,80 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
         }));
       })
       .catch(() => {});
+
+    fetch('/api/admin/auth')
+      .then((r) => r.json())
+      .then((d) => {
+        setSecCfg((prev) => ({
+          ...prev,
+          username: d.username || prev.username,
+          adminEmail: d.adminEmail || prev.adminEmail,
+          requireEmail2FA: Boolean(d.requireEmail2FA),
+        }));
+      })
+      .catch(() => {});
   }, []);
+
+  const saveSecuritySettings = async () => {
+    setSecMsg(null);
+    if (secCfg.requireEmail2FA && !emailCfg.configured) {
+      notify.warn('Warning: Email 2FA enabled without Resend Email configured — ensure email delivery works before signing out!');
+    }
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'change_password',
+          currentPassword: secCfg.currentPassword,
+          newPassword: secCfg.newPassword || undefined,
+          newUsername: secCfg.username,
+          requireEmail2FA: secCfg.requireEmail2FA,
+          adminEmail: secCfg.adminEmail,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setSecCfg((prev) => ({ ...prev, currentPassword: '', newPassword: '' }));
+        setSecMsg({ text: 'Admin credentials & 2FA updated in Supabase.', ok: true });
+        notify.success('Admin credentials & 2FA updated in Supabase.');
+      } else {
+        const msg = json.error || 'Failed to update security settings.';
+        setSecMsg({ text: msg, ok: false });
+        notify.error(msg);
+      }
+    } catch {
+      setSecMsg({ text: 'Network error updating security settings.', ok: false });
+      notify.error('Network error updating security settings.');
+    }
+  };
 
   const saveEmailConfig = async () => {
     setEmailSavedMsg(null);
-    const res = await fetch('/api/cms', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'save_config',
-        id: 'email_config',
-        data: {
-          ...(emailCfg.resendApiKey.trim() ? { resendApiKey: emailCfg.resendApiKey.trim() } : {}),
-          fromName: emailCfg.fromName,
-          fromEmail: emailCfg.fromEmail,
-          replyTo: emailCfg.replyTo,
-        },
-      }),
-    });
-    if (res.ok) {
-      setEmailCfg((prev) => ({ ...prev, configured: Boolean(prev.resendApiKey.trim() || prev.configured), resendApiKey: '' }));
-      setEmailSavedMsg('Email configuration saved to Supabase.');
+    try {
+      const res = await fetch('/api/cms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_config',
+          id: 'email_config',
+          data: {
+            ...(emailCfg.resendApiKey.trim() ? { resendApiKey: emailCfg.resendApiKey.trim() } : {}),
+            fromName: emailCfg.fromName,
+            fromEmail: emailCfg.fromEmail,
+            replyTo: emailCfg.replyTo,
+          },
+        }),
+      });
+      if (res.ok) {
+        setEmailCfg((prev) => ({ ...prev, configured: Boolean(prev.resendApiKey.trim() || prev.configured), resendApiKey: '' }));
+        setEmailSavedMsg('Email configuration saved to Supabase.');
+        notify.success('Email configuration saved to Supabase.');
+      } else {
+        notify.error('Failed to save email configuration.');
+      }
+    } catch {
+      notify.error('Network error saving email configuration.');
     }
   };
   const update = <K extends keyof SiteSettings>(key: K, val: SiteSettings[K]) => {
@@ -235,6 +297,79 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
               <li>Paste the key into <strong>RESEND API KEY</strong> above and click <strong>SAVE EMAIL SETUP</strong> (stored in Supabase — no code or <code>.env</code> edit needed).</li>
               <li>Use <code>onboarding@resend.dev</code> as <strong>From Email</strong> for free testing, or verify your domain at <a href="https://resend.com/domains" target="_blank" rel="noreferrer" style={{ color: 'var(--fg)', textDecoration: 'underline' }}>resend.com/domains</a> to send from your studio email.</li>
             </ol>
+          </div>
+        </div>
+      </div>
+
+      {/* Admin Security, Password & Email 2FA */}
+      <div style={cmsStyles.card}>
+        <h3 style={cmsStyles.sectionTitle}>Admin Security &amp; Email 2FA</h3>
+        <p style={cmsStyles.sectionSub}>
+          Change CMS password (salted scrypt hash in Supabase) and enable 6-digit email verification code on login.
+        </p>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div>
+              <label style={cmsStyles.label}>ADMIN USERNAME</label>
+              <input
+                value={secCfg.username}
+                onChange={(e) => setSecCfg({ ...secCfg, username: e.target.value })}
+                style={cmsStyles.input}
+              />
+            </div>
+            <div>
+              <label style={cmsStyles.label}>2FA VERIFICATION EMAIL</label>
+              <input
+                type="email"
+                value={secCfg.adminEmail}
+                onChange={(e) => setSecCfg({ ...secCfg, adminEmail: e.target.value })}
+                style={cmsStyles.input}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+            <div>
+              <label style={cmsStyles.label}>CURRENT PASSWORD (REQUIRED)</label>
+              <input
+                type="password"
+                value={secCfg.currentPassword}
+                onChange={(e) => setSecCfg({ ...secCfg, currentPassword: e.target.value })}
+                placeholder="Enter current password"
+                style={cmsStyles.input}
+              />
+            </div>
+            <div>
+              <label style={cmsStyles.label}>NEW PASSWORD (MIN 8 CHARS)</label>
+              <input
+                type="password"
+                value={secCfg.newPassword}
+                onChange={(e) => setSecCfg({ ...secCfg, newPassword: e.target.value })}
+                placeholder="Leave blank to keep current"
+                style={cmsStyles.input}
+              />
+            </div>
+          </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontFamily: 'var(--mono)', fontSize: '10.5px' }}>
+            <input
+              type="checkbox"
+              checked={secCfg.requireEmail2FA}
+              onChange={(e) => setSecCfg({ ...secCfg, requireEmail2FA: e.target.checked })}
+            />
+            REQUIRE 6-DIGIT EMAIL CODE ON LOGIN (USES RESEND ABOVE)
+          </label>
+
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <button type="button" onClick={saveSecuritySettings} style={cmsStyles.btnPrimary}>
+              UPDATE PASSWORD &amp; SECURITY
+            </button>
+            {secMsg && (
+              <span style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: secMsg.ok ? '#2e7d32' : '#c62828' }}>
+                {secMsg.text}
+              </span>
+            )}
           </div>
         </div>
       </div>

@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ApproachPageContent, ContactPageContent } from '@/types/project';
+import { ApproachPageContent, ContactPageContent, BlogPost } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
 
 interface Props {
   approach: ApproachPageContent;
   contact: ContactPageContent;
+  blogPosts?: BlogPost[];
   onChangeApproach: (next: ApproachPageContent) => void;
   onChangeContact: (next: ContactPageContent) => void;
   onSaveApproach: () => void;
@@ -17,6 +18,7 @@ interface Props {
 export default function PagesTab({
   approach,
   contact,
+  blogPosts = [],
   onChangeApproach,
   onChangeContact,
   onSaveApproach,
@@ -40,6 +42,30 @@ export default function PagesTab({
       publications: [
         ...(approach.publications || []),
         { id: `pub-${Date.now()}`, label: `FIELD PUBLICATION 0${(approach.publications || []).length + 1}`, title: 'New Research Note', summary: '' },
+      ],
+    });
+  };
+
+  const existingPubTitles = new Set(
+    (approach.publications || []).map((p) => p.title.trim().toLowerCase())
+  );
+  const availableBlogs = blogPosts.filter(
+    (b) => !existingPubTitles.has(b.title.trim().toLowerCase())
+  );
+
+  const addFromBlog = (slug: string) => {
+    const post = blogPosts.find((b) => b.slug === slug);
+    if (!post) return;
+    onChangeApproach({
+      ...approach,
+      publications: [
+        ...(approach.publications || []),
+        {
+          id: `pub-${Date.now()}`,
+          label: `FIELD PUBLICATION 0${(approach.publications || []).length + 1}`,
+          title: post.title,
+          summary: post.excerpt || '',
+        },
       ],
     });
   };
@@ -189,9 +215,27 @@ export default function PagesTab({
 
             {/* Publications */}
             <div style={{ borderTop: '1px solid var(--line)', paddingTop: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                 <label style={{ ...cmsStyles.label, marginBottom: 0 }}>FIELD PUBLICATIONS ({(approach.publications || []).length})</label>
-                <button type="button" onClick={addPublication} style={cmsStyles.btnSecondary}>+ ADD PUBLICATION</button>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  {availableBlogs.length > 0 && (
+                    <select
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value) addFromBlog(e.target.value);
+                      }}
+                      style={{ ...cmsStyles.input, width: 'auto', padding: '7px 10px' }}
+                    >
+                      <option value="">+ ADD FROM JOURNAL ({availableBlogs.length})</option>
+                      {availableBlogs.map((b) => (
+                        <option key={b.slug} value={b.slug}>
+                          {b.title}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button type="button" onClick={addPublication} style={cmsStyles.btnSecondary}>+ ADD PUBLICATION</button>
+                </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {(approach.publications || []).map((pub, idx) => (

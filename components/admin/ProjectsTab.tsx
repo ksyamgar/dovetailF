@@ -1,14 +1,23 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
-import { Project, ProjectCategory, PublishStatus } from '@/types/project';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Project, ProjectCategory, PublishStatus, ProjectLayoutConfig } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
+import { confirmAction } from '@/lib/ui/confirm';
+import ProjectLayoutBuilder, {
+  DEFAULT_SECTION_ORDER,
+  DEFAULT_ASIDE_ORDER,
+  DEFAULT_NARRATIVE_ORDER,
+  DEFAULT_GALLERY_CATEGORY_ORDER,
+} from './ProjectLayoutBuilder';
 
 interface Props {
   projects: Project[];
+  globalLayout: ProjectLayoutConfig;
   onNewProject: () => void;
   onEditProject: (project: Project) => void;
   onQuickUpdate: (project: Project) => Promise<void>;
+  onSaveGlobalLayout: (layout: ProjectLayoutConfig, overwriteAll: boolean) => Promise<void>;
 }
 
 const CATEGORY_LIST: { name: ProjectCategory; color: string }[] = [
@@ -20,7 +29,7 @@ const CATEGORY_LIST: { name: ProjectCategory; color: string }[] = [
   { name: 'Public', color: '#2d6a4f' },
 ];
 
-type SortKey = 'order' | 'name' | 'year' | 'plates' | 'category';
+type SortKey = 'order' | 'name' | 'year' | 'plates' | 'category' | 'location' | 'status' | 'views';
 
 const STATUS_COLORS: Record<string, { bg: string; fg: string; border: string }> = {
   published: { bg: '#edf7ed', fg: '#1e4620', border: '#c8e6c9' },
@@ -31,13 +40,67 @@ const STATUS_COLORS: Record<string, { bg: string; fg: string; border: string }> 
   draft: { bg: '#f5f5f5', fg: '#616161', border: '#e0e0e0' },
 };
 
-export default function ProjectsTab({ projects, onNewProject, onEditProject, onQuickUpdate }: Props) {
+export default function ProjectsTab({
+  projects,
+  globalLayout,
+  onNewProject,
+  onEditProject,
+  onQuickUpdate,
+  onSaveGlobalLayout,
+}: Props) {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | ProjectCategory>('ALL');
   const [statusFilter, setStatusFilter] = useState<'all' | PublishStatus>('all');
   const [quickChip, setQuickChip] = useState<'none' | 'featured' | 'missing_seo' | 'has_pdf'>('none');
   const [sortBy, setSortBy] = useState<SortKey>('order');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [viewsBySlug, setViewsBySlug] = useState<Record<string, number>>({});
+  const [showGlobalLayoutModal, setShowGlobalLayoutModal] = useState(false);
+  const [draftGlobalLayout, setDraftGlobalLayout] = useState<ProjectLayoutConfig>(() => ({
+    sectionOrder: globalLayout.sectionOrder || DEFAULT_SECTION_ORDER,
+    asideOrder: globalLayout.asideOrder ?? DEFAULT_ASIDE_ORDER,
+    narrativeOrder: globalLayout.narrativeOrder ?? DEFAULT_NARRATIVE_ORDER,
+    galleryCategoryOrder: globalLayout.galleryCategoryOrder || DEFAULT_GALLERY_CATEGORY_ORDER,
+    galleryStyle: globalLayout.galleryStyle || 'justified',
+  }));
+  const [savingGlobalLayout, setSavingGlobalLayout] = useState(false);
+
+  useEffect(() => {
+    setDraftGlobalLayout({
+      sectionOrder: globalLayout.sectionOrder || DEFAULT_SECTION_ORDER,
+      asideOrder: globalLayout.asideOrder ?? DEFAULT_ASIDE_ORDER,
+      narrativeOrder: globalLayout.narrativeOrder ?? DEFAULT_NARRATIVE_ORDER,
+      galleryCategoryOrder: globalLayout.galleryCategoryOrder || DEFAULT_GALLERY_CATEGORY_ORDER,
+      galleryStyle: globalLayout.galleryStyle || 'justified',
+    });
+  }, [globalLayout]);
+
+  useEffect(() => {
+    fetch('/api/analytics/stats')
+      .then((r) => r.json())
+      .then((d) => {
+        const pages: { path: string; views: number }[] = d?.stats?.topPages || [];
+        const map: Record<string, number> = {};
+        for (const pg of pages) {
+          if (pg.path.startsWith('/projects/')) {
+            const slug = pg.path.replace('/projects/', '').split('/')[0];
+            map[slug] = (map[slug] || 0) + pg.views;
+          }
+        }
+        setViewsBySlug(map);
+      })
+      .catch(() => {});
+  }, []);
+
+  const toggleColumnSort = (key: SortKey) => {
+    if (sortBy === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(key);
+      setSortDir(key === 'views' || key === 'plates' || key === 'year' ? 'desc' : 'asc');
+    }
+  };
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -70,17 +133,39 @@ export default function ProjectsTab({ projects, onNewProject, onEditProject, onQ
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'name') return a.name.localeCompare(b.name);
-      if (sortBy === 'category') return a.category.localeCompare(b.category);
-      if (sortBy === 'year') return (b.year || '').localeCompare(a.year || '');
+      const dir = sortDir === 'asc' ? 1 : -1;
+      if (sortBy === 'name') return a.name.localeCompare(b.name) * dir;
+      if (sortBy === 'category') return a.category.localeCompare(b.category) * dir;
+      if (sortBy === 'location') return a.location.localeCompare(b.location) * dir;
+      if (sortBy === 'status') {
+        const aSt = a.publishStatus || (a.published === false ? 'draft' : 'published');
+        const bSt = b.publishStatus || (b.published === false ? 'draft' : 'published');
+        return aSt.localeCompare(bSt) * dir;
+      }
+      if (sortBy === 'year') return (a.year || '').localeCompare(b.year || '') * dir;
+      if (sortBy === 'views') return ((viewsBySlug[a.slug] || 0) - (viewsBySlug[b.slug] || 0)) * dir;
       if (sortBy === 'plates') {
         const aLen = a.mediaItems?.length ?? a.images?.length ?? 0;
         const bLen = b.mediaItems?.length ?? b.images?.length ?? 0;
-        return bLen - aLen;
+        return (aLen - bLen) * dir;
       }
-      return (a.sortOrder ?? 999) - (b.sortOrder ?? 999);
+      return ((a.sortOrder ?? 999) - (b.sortOrder ?? 999)) * dir;
     });
-  }, [projects, categoryFilter, statusFilter, quickChip, search, sortBy]);
+  }, [projects, categoryFilter, statusFilter, quickChip, search, sortBy, sortDir, viewsBySlug]);
+
+  const totals = useMemo(() => {
+    let plates = 0;
+    let views = 0;
+    let featured = 0;
+    let seoCount = 0;
+    for (const p of filtered) {
+      plates += p.mediaItems?.length ?? p.images?.length ?? 0;
+      views += viewsBySlug[p.slug] || 0;
+      if (p.featured) featured++;
+      if (p.seo?.metaDescription) seoCount++;
+    }
+    return { count: filtered.length, plates, views, featured, seoCount };
+  }, [filtered, viewsBySlug]);
 
   return (
     <div style={cmsStyles.card}>
@@ -119,6 +204,13 @@ export default function ProjectsTab({ projects, onNewProject, onEditProject, onQ
               LIST
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() => setShowGlobalLayoutModal(true)}
+            style={cmsStyles.btnSecondary}
+          >
+            GLOBAL LAYOUT &amp; SEQUENCE
+          </button>
           <button type="button" onClick={onNewProject} style={cmsStyles.btnPrimary}>
             + NEW PROJECT
           </button>
@@ -189,8 +281,9 @@ export default function ProjectsTab({ projects, onNewProject, onEditProject, onQ
         >
           <option value="order">Sort: Studio Order</option>
           <option value="name">Sort: Name (A–Z)</option>
-          <option value="year">Sort: Year (Newest)</option>
-          <option value="plates">Sort: Most Plates</option>
+          <option value="year">Sort: Year</option>
+          <option value="plates">Sort: Plates</option>
+          <option value="views">Sort: Views</option>
           <option value="category">Sort: Category</option>
         </select>
 
@@ -376,17 +469,31 @@ export default function ProjectsTab({ projects, onNewProject, onEditProject, onQ
           })}
         </div>
       ) : (
-        /* TABLE / LIST VIEW WITH THUMBNAILS */
+        /* TABLE / LIST VIEW WITH THUMBNAILS, SORTABLE HEADERS, VIEWS & TOTAL ROW */
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'var(--mono)', fontSize: '11px' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--line)', textAlign: 'left', color: 'var(--muted)', fontSize: '9.5px', letterSpacing: '0.1em' }}>
                 <th style={{ padding: '10px 8px' }}>THUMB</th>
-                <th style={{ padding: '10px 8px' }}>PROJECT</th>
-                <th style={{ padding: '10px 8px' }}>CATEGORY</th>
-                <th style={{ padding: '10px 8px' }}>LOCATION</th>
-                <th style={{ padding: '10px 8px' }}>STATUS</th>
-                <th style={{ padding: '10px 8px' }}>DETAILS</th>
+                {(
+                  [
+                    ['name', 'PROJECT'],
+                    ['category', 'CATEGORY'],
+                    ['location', 'LOCATION'],
+                    ['status', 'STATUS'],
+                    ['plates', 'DETAILS'],
+                    ['views', 'VIEWS'],
+                  ] as [SortKey, string][]
+                ).map(([colKey, colLabel]) => (
+                  <th
+                    key={colKey}
+                    onClick={() => toggleColumnSort(colKey)}
+                    style={{ padding: '10px 8px', cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }}
+                    title={`Sort by ${colLabel}`}
+                  >
+                    {colLabel} {sortBy === colKey ? (sortDir === 'asc' ? '▲' : '▼') : '↕'}
+                  </th>
+                ))}
                 <th style={{ padding: '10px 8px', textAlign: 'right' }}>ACTIONS</th>
               </tr>
             </thead>
@@ -395,6 +502,7 @@ export default function ProjectsTab({ projects, onNewProject, onEditProject, onQ
                 const st = p.publishStatus || (p.published === false ? 'draft' : 'published');
                 const stStyle = STATUS_COLORS[st] || STATUS_COLORS.draft;
                 const plateCount = p.mediaItems?.length ?? p.images?.length ?? 0;
+                const viewCount = viewsBySlug[p.slug] || 0;
 
                 return (
                   <tr key={p.id} style={{ borderBottom: '1px solid var(--line)' }}>
@@ -435,6 +543,9 @@ export default function ProjectsTab({ projects, onNewProject, onEditProject, onQ
                       {plateCount} plates · {p.seo?.metaDescription ? 'SEO ✓' : 'SEO !'}
                       {p.pdf?.url ? ' · PDF' : ''}
                     </td>
+                    <td style={{ padding: '10px 8px', fontWeight: 600 }}>
+                      {viewCount.toLocaleString()}
+                    </td>
                     <td style={{ padding: '10px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <button
                         type="button"
@@ -452,7 +563,129 @@ export default function ProjectsTab({ projects, onNewProject, onEditProject, onQ
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr style={{ background: '#faf9f6', borderTop: '2px solid var(--line)', fontWeight: 600, fontSize: '11px' }}>
+                <td style={{ padding: '12px 8px' }}>TOTAL</td>
+                <td style={{ padding: '12px 8px' }}>{totals.count} Projects ({totals.featured} ★)</td>
+                <td style={{ padding: '12px 8px' }}>—</td>
+                <td style={{ padding: '12px 8px' }}>—</td>
+                <td style={{ padding: '12px 8px' }}>—</td>
+                <td style={{ padding: '12px 8px' }}>{totals.plates} plates · {totals.seoCount}/{totals.count} SEO</td>
+                <td style={{ padding: '12px 8px' }}>{totals.views.toLocaleString()} views</td>
+                <td style={{ padding: '12px 8px' }} />
+              </tr>
+            </tfoot>
           </table>
+        </div>
+      )}
+
+      {/* Global Layout & Sequence Modal for ALL Project Pages */}
+      {showGlobalLayoutModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15,15,15,0.58)',
+            backdropFilter: 'blur(3px)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: '1160px',
+              background: '#fff',
+              height: '90vh',
+              border: '1px solid var(--line)',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 24px 64px rgba(0,0,0,0.22)',
+            }}
+          >
+            <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', color: 'var(--muted)', letterSpacing: '0.12em' }}>
+                  ALL PROJECT PAGES TEMPLATE
+                </span>
+                <h2 style={{ fontFamily: 'var(--serif)', fontSize: '24px', fontWeight: 400, margin: '4px 0 0' }}>
+                  Global Project Layout &amp; Sequence Builder
+                </h2>
+              </div>
+              <button type="button" onClick={() => setShowGlobalLayoutModal(false)} style={cmsStyles.btnSecondary}>
+                CLOSE ×
+              </button>
+            </div>
+
+            <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
+              <ProjectLayoutBuilder
+                project={{
+                  ...(projects[0] || {
+                    id: 'global',
+                    slug: 'project-slug',
+                    name: 'All Projects Template',
+                    type: 'Architecture',
+                    category: 'Conservation',
+                    color: '#43A047',
+                    year: '2026',
+                    location: 'Western Himalayas',
+                    lat: 32.12,
+                    lng: 76.53,
+                    alt: '1,300 m',
+                    lead: '',
+                    description: '',
+                    heroImage: '/logo.png',
+                    images: [],
+                  }),
+                  slug: 'all-projects-template',
+                  layoutConfig: draftGlobalLayout,
+                }}
+                onChange={setDraftGlobalLayout}
+              />
+            </div>
+
+            <div style={{ padding: '14px 24px', borderTop: '1px solid var(--line)', display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+              <button type="button" onClick={() => setShowGlobalLayoutModal(false)} style={cmsStyles.btnSecondary}>
+                CANCEL
+              </button>
+              <button
+                type="button"
+                disabled={savingGlobalLayout}
+                onClick={async () => {
+                  setSavingGlobalLayout(true);
+                  await onSaveGlobalLayout(draftGlobalLayout, false);
+                  setSavingGlobalLayout(false);
+                  setShowGlobalLayoutModal(false);
+                }}
+                style={cmsStyles.btnSecondary}
+              >
+                SAVE AS GLOBAL DEFAULT
+              </button>
+              <button
+                type="button"
+                disabled={savingGlobalLayout}
+                onClick={async () => {
+                  const confirmed = await confirmAction({
+                    title: 'Overwrite All Project Layouts',
+                    message: 'Apply this layout & gallery sequence to ALL projects (overwriting any custom per-project layout)?',
+                    confirmLabel: 'APPLY TO ALL PROJECTS',
+                    tone: 'warn',
+                  });
+                  if (!confirmed) return;
+                  setSavingGlobalLayout(true);
+                  await onSaveGlobalLayout(draftGlobalLayout, true);
+                  setSavingGlobalLayout(false);
+                  setShowGlobalLayoutModal(false);
+                }}
+                style={cmsStyles.btnPrimary}
+              >
+                {savingGlobalLayout ? 'APPLYING...' : 'APPLY TO ALL PROJECTS NOW'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

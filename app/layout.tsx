@@ -6,6 +6,7 @@ import '@/styles/contact.css';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { CustomCursor } from '@/components/ui/CustomCursor';
+import { ToastProvider } from '@/components/ui/ToastProvider';
 import { getSiteSettings, getVisualizationSettings } from '@/lib/data/site';
 
 const inter = Inter({
@@ -94,6 +95,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
         <CustomCursor />
+        <ToastProvider />
         <div id="app">
           <main className="site-shell">
             <Header settings={settings} />

@@ -67,6 +67,8 @@ ALTER TABLE projects ADD COLUMN IF NOT EXISTS category TEXT DEFAULT 'Conservatio
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS images JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS media_items JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS content_blocks JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS before_after JSONB DEFAULT NULL;
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS layout_config JSONB DEFAULT NULL;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS pdf JSONB DEFAULT NULL;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS video_url TEXT;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS video_poster TEXT;
@@ -145,8 +147,13 @@ CREATE TABLE IF NOT EXISTS media_assets (
   width INT,
   height INT,
   original_path TEXT,
+  caption TEXT DEFAULT '',
+  plate_category TEXT DEFAULT 'real',
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS caption TEXT DEFAULT '';
+ALTER TABLE media_assets ADD COLUMN IF NOT EXISTS plate_category TEXT DEFAULT 'real';
 
 -- Row Level Security (RLS)
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;

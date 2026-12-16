@@ -3,11 +3,14 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { getAllProjects, getProjectBySlug } from '@/lib/data/projects';
+import { getGlobalProjectLayout } from '@/lib/data/site';
 import { ProjectDetailHero } from '@/components/projects/ProjectDetailHero';
 import { ProjectGallery } from '@/components/projects/ProjectGallery';
+import { BeforeAfterSlider } from '@/components/projects/BeforeAfterSlider';
 import { ContentBlocksRenderer } from '@/components/projects/ContentBlocksRenderer';
 import { PdfDocumentViewer } from '@/components/ui/PdfDocumentViewer';
 import { ArchitectureViewer } from '@/components/viewer/ArchitectureViewer';
+import { ProjectSectionKey } from '@/types/project';
 
 export const revalidate = 30;
 
@@ -46,11 +49,98 @@ export async function generateMetadata({ params }: ProjectDetailPageProps): Prom
 
 export default async function ProjectDetailPage({ params }: ProjectDetailPageProps) {
   const { slug } = await params;
-  const project = await getProjectBySlug(slug);
+  const [project, globalLayout] = await Promise.all([
+    getProjectBySlug(slug),
+    getGlobalProjectLayout(),
+  ]);
 
   if (!project) {
     notFound();
   }
+
+  const effectiveAsideOrder =
+    project.layoutConfig?.asideOrder !== undefined
+      ? project.layoutConfig.asideOrder
+      : globalLayout.asideOrder || ['before_after'];
+
+  const effectiveNarrativeOrder =
+    project.layoutConfig?.narrativeOrder !== undefined
+      ? project.layoutConfig.narrativeOrder
+      : globalLayout.narrativeOrder || [];
+
+  const usedInColumns = new Set([...effectiveAsideOrder, ...effectiveNarrativeOrder]);
+
+  const rawSectionOrder =
+    project.layoutConfig?.sectionOrder && project.layoutConfig.sectionOrder.length > 0
+      ? project.layoutConfig.sectionOrder
+      : globalLayout.sectionOrder && globalLayout.sectionOrder.length > 0
+      ? globalLayout.sectionOrder
+      : (['hero', 'specs_narrative', 'model_3d', 'pdf', 'gallery'] as ProjectSectionKey[]);
+
+  const effectiveSectionOrder = rawSectionOrder.filter((k) => !usedInColumns.has(k));
+
+  const effectiveCategoryOrder =
+    project.layoutConfig?.galleryCategoryOrder && project.layoutConfig.galleryCategoryOrder.length > 0
+      ? project.layoutConfig.galleryCategoryOrder
+      : globalLayout.galleryCategoryOrder;
+
+  const effectiveGalleryStyle =
+    project.layoutConfig?.galleryStyle || globalLayout.galleryStyle || 'justified';
+
+  const effectiveGroupingMode =
+    project.layoutConfig?.galleryGroupingMode || globalLayout.galleryGroupingMode || 'by_category';
+
+  const effectiveGalleryGroups =
+    project.layoutConfig?.galleryGroups && project.layoutConfig.galleryGroups.length > 0
+      ? project.layoutConfig.galleryGroups
+      : globalLayout.galleryGroups;
+
+  const renderModule = (key: ProjectSectionKey, compact: boolean) => {
+    if (key === 'before_after') {
+      return project.beforeAfter?.beforeUrl && project.beforeAfter?.afterUrl ? (
+        <BeforeAfterSlider
+          key={`ba-${compact}`}
+          comparison={project.beforeAfter}
+          projectName={project.name}
+          compact={compact}
+        />
+      ) : null;
+    }
+
+    if (key === 'model_3d') {
+      return project.model3dUrl ? (
+        <section key={`3d-${compact}`} style={{ margin: compact ? '28px 0 0' : '48px 0' }}>
+          <h2 className="project-specs-heading" style={{ marginBottom: '14px' }}>
+            INTERACTIVE 3D ARCHITECTURAL MODEL
+          </h2>
+          <ArchitectureViewer modelUrl={project.model3dUrl} projectName={project.name} />
+        </section>
+      ) : null;
+    }
+
+    if (key === 'pdf') {
+      return project.pdf?.url ? (
+        <PdfDocumentViewer key={`pdf-${compact}`} pdf={project.pdf} fallbackTitle={`${project.name} — Project Dossier`} />
+      ) : null;
+    }
+
+    if (key === 'gallery') {
+      return (
+        <ProjectGallery
+          key={`gal-${compact}`}
+          images={project.images}
+          mediaItems={project.mediaItems}
+          projectName={project.name}
+          categoryOrder={effectiveCategoryOrder}
+          galleryStyle={effectiveGalleryStyle}
+          groupingMode={effectiveGroupingMode}
+          galleryGroups={effectiveGalleryGroups}
+        />
+      );
+    }
+
+    return null;
+  };
 
   const projectJsonLd = {
     '@context': 'https://schema.org',
@@ -80,14 +170,12 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(projectJsonLd) }}
       />
-      {/* Back Navigation */}
       <nav className="project-detail-nav">
         <Link href="/projects" className="project-detail-back-link">
           <span className="back-arrow">&larr;</span> BACK TO ALL PROJECTS
         </Link>
       </nav>
 
-      {/* Header Info */}
       <header className="project-detail-header">
         <div className="project-detail-meta-pill">
           <span className="project-meta-category" style={{ color: project.color }}>
@@ -103,73 +191,66 @@ export default async function ProjectDetailPage({ params }: ProjectDetailPagePro
         </p>
       </header>
 
-      {/* Hero Section */}
-      <ProjectDetailHero project={project} />
+      {effectiveSectionOrder.map((sectionKey) => {
+        if (sectionKey === 'hero') {
+          return <ProjectDetailHero key="hero" project={project} />;
+        }
 
-      {/* Two Column Layout: Specifications + Quote (Left) & Summary (Right) */}
-      <div className="project-text-grid">
-        <aside className="project-specs-aside">
-          <h2 className="project-specs-heading">ARCHITECTURAL SPECIFICATIONS</h2>
+        if (sectionKey === 'specs_narrative') {
+          return (
+            <div key="specs_narrative" className="project-text-grid">
+              <aside className="project-specs-aside">
+                <h2 className="project-specs-heading">ARCHITECTURAL SPECIFICATIONS</h2>
 
-          <div className="project-specs-list">
-            <div className="project-spec-item">
-              <span className="project-spec-label">LOCATION</span>
-              <span className="project-spec-value">{project.location}</span>
-            </div>
-            <div className="project-spec-item">
-              <span className="project-spec-label">COORDINATES</span>
-              <span className="project-spec-value">
-                {project.lat.toFixed(4)}° N, {project.lng.toFixed(4)}° E
-              </span>
-            </div>
-            <div className="project-spec-item">
-              <span className="project-spec-label">ALTITUDE</span>
-              <span className="project-spec-value">{project.alt}</span>
-            </div>
-            {project.siteArea && (
-              <div className="project-spec-item">
-                <span className="project-spec-label">SITE AREA</span>
-                <span className="project-spec-value">{project.siteArea}</span>
+                <div className="project-specs-list">
+                  <div className="project-spec-item">
+                    <span className="project-spec-label">LOCATION</span>
+                    <span className="project-spec-value">{project.location}</span>
+                  </div>
+                  <div className="project-spec-item">
+                    <span className="project-spec-label">COORDINATES</span>
+                    <span className="project-spec-value">
+                      {project.lat.toFixed(4)}° N, {project.lng.toFixed(4)}° E
+                    </span>
+                  </div>
+                  <div className="project-spec-item">
+                    <span className="project-spec-label">ALTITUDE</span>
+                    <span className="project-spec-value">{project.alt}</span>
+                  </div>
+                  {project.siteArea && (
+                    <div className="project-spec-item">
+                      <span className="project-spec-label">SITE AREA</span>
+                      <span className="project-spec-value">{project.siteArea}</span>
+                    </div>
+                  )}
+                  {project.structure && (
+                    <div className="project-spec-item">
+                      <span className="project-spec-label">STRUCTURAL SYSTEM</span>
+                      <span className="project-spec-value">{project.structure}</span>
+                    </div>
+                  )}
+                </div>
+
+                {project.lead && (
+                  <div className="project-specs-quote">
+                    <blockquote className="project-quote-text">&ldquo;{project.lead}&rdquo;</blockquote>
+                  </div>
+                )}
+
+                {effectiveAsideOrder.map((asideKey) => renderModule(asideKey, true))}
+              </aside>
+
+              <div className="project-narrative-col">
+                <div className="project-narrative-body">{project.description}</div>
+                <ContentBlocksRenderer blocks={project.contentBlocks} />
+                {effectiveNarrativeOrder.map((narKey) => renderModule(narKey, true))}
               </div>
-            )}
-            {project.structure && (
-              <div className="project-spec-item">
-                <span className="project-spec-label">STRUCTURAL SYSTEM</span>
-                <span className="project-spec-value">{project.structure}</span>
-              </div>
-            )}
-          </div>
-
-          {project.lead && (
-            <div className="project-specs-quote">
-              <blockquote className="project-quote-text">&ldquo;{project.lead}&rdquo;</blockquote>
             </div>
-          )}
-        </aside>
+          );
+        }
 
-        <div className="project-narrative-col">
-          <div className="project-narrative-body">{project.description}</div>
-          <ContentBlocksRenderer blocks={project.contentBlocks} />
-        </div>
-      </div>
-
-      {/* Interactive 3D Architectural Viewer if model3dUrl is configured */}
-      {project.model3dUrl && (
-        <section style={{ margin: '48px 0' }}>
-          <h2 className="project-specs-heading" style={{ marginBottom: '16px' }}>
-            INTERACTIVE 3D ARCHITECTURAL MODEL
-          </h2>
-          <ArchitectureViewer modelUrl={project.model3dUrl} projectName={project.name} />
-        </section>
-      )}
-
-      {/* Embedded Project PDF Reader (Portrait or Landscape, Configurable Download) */}
-      {project.pdf?.url && (
-        <PdfDocumentViewer pdf={project.pdf} fallbackTitle={`${project.name} — Project Dossier`} />
-      )}
-
-      {/* Project Gallery & Field Documentation */}
-      <ProjectGallery images={project.images} projectName={project.name} />
+        return renderModule(sectionKey, false);
+      })}
     </div>
   );
 }

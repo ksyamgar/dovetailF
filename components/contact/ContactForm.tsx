@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useEffect } from 'react';
+import { notify } from '@/lib/ui/notify';
 
 type QueryCategory = 'project_enquiry' | 'message' | 'recruitment' | 'partnership' | 'media_academic';
 
@@ -425,6 +426,11 @@ export const ContactForm: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!fields.fullName.trim() || !fields.email.trim() || !message.trim()) {
+      setStatus('error');
+      notify.warn('Please enter your Full Name, Email Address, and Message before submitting.');
+      return;
+    }
     setStatus('submitting');
 
     const generatedRef = `DOV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -452,8 +458,10 @@ export const ContactForm: React.FC = () => {
       if (!res.ok) throw new Error('Submission failed');
 
       setStatus('success');
+      notify.success(`Inquiry submitted (${generatedRef}). We will reply to ${fields.email} shortly.`);
     } catch {
       setStatus('error');
+      notify.error('Could not dispatch inquiry — please check your details or email Studio@dovetailarchitecture.in.');
     }
   };
 

@@ -40,6 +40,8 @@ function mapDbProject(row: Record<string, unknown>): Project {
     images: images.length > 0 ? images : [hero],
     mediaItems: Array.isArray(row.media_items) ? (row.media_items as Project['mediaItems']) : undefined,
     contentBlocks: Array.isArray(row.content_blocks) ? (row.content_blocks as Project['contentBlocks']) : undefined,
+    beforeAfter: (row.before_after as Project['beforeAfter']) || undefined,
+    layoutConfig: (row.layout_config as Project['layoutConfig']) || undefined,
     pdf: (row.pdf as Project['pdf']) || undefined,
     model3dUrl: row.model_3d_url ? String(row.model_3d_url) : undefined,
     videoUrl: row.video_url ? String(row.video_url) : undefined,

@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { BlogPost, ContentBlock, ContentBlockType, PublishStatus } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
+import { notify } from '@/lib/ui/notify';
+import { confirmAction } from '@/lib/ui/confirm';
 
 interface Props {
   posts: BlogPost[];
@@ -24,13 +26,18 @@ const BLOCK_TYPES: { value: ContentBlockType; label: string }[] = [
 async function deleteCloudUrlIfPresent(url?: string) {
   if (!url || !url.includes('res.cloudinary.com')) return;
   try {
-    await fetch('/api/cloudinary/delete', {
+    const res = await fetch('/api/cloudinary/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url }),
     });
+    if (res.ok) {
+      notify.warn('Removed file from Cloudinary storage.');
+    } else {
+      notify.error('Failed to remove file from Cloudinary.');
+    }
   } catch {
-    // ignore
+    notify.error('Network error removing file from Cloudinary.');
   }
 }
 
@@ -64,6 +71,16 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
+    if (!editing.title.trim()) {
+      notify.warn('Please enter a Journal Post title before saving.');
+      return;
+    }
+    if (!editing.excerpt.trim()) {
+      notify.info('Tip: Adding an Excerpt improves Journal card previews and SEO.');
+    }
+    if (['draft', 'hold', 'private'].includes(editing.publishStatus)) {
+      notify.warn(`"${editing.title}" is set to ${editing.publishStatus.toUpperCase()} — hidden from public Journal.`);
+    }
     const slug =
       editing.slug.trim() ||
       editing.title
@@ -117,8 +134,14 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  if (window.confirm(`Delete "${post.title}" and remove its uploaded Cloudinary files?`)) {
+                onClick={async () => {
+                  const confirmed = await confirmAction({
+                    title: 'Delete Journal Post',
+                    message: `Delete "${post.title}" and remove its uploaded Cloudinary files?`,
+                    confirmLabel: 'DELETE POST',
+                    tone: 'danger',
+                  });
+                  if (confirmed) {
                     onDeletePost(post.slug);
                   }
                 }}

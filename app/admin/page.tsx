@@ -9,6 +9,7 @@ import {
   ApproachPageContent,
   ContactPageContent,
   InquirySubmission,
+  ProjectLayoutConfig,
 } from '@/types/project';
 import {
   DEFAULT_SITE_SETTINGS,
@@ -33,6 +34,7 @@ import InquiriesTab from '@/components/admin/InquiriesTab';
 import SettingsTab from '@/components/admin/SettingsTab';
 import StorageAndMediaTab from '@/components/admin/StorageAndMediaTab';
 import SocialStudioTab from '@/components/admin/SocialStudioTab';
+import { notify } from '@/lib/ui/notify';
 
 type AdminTab = 'dashboard' | 'projects' | 'blog' | 'social' | 'pages' | 'visualization' | 'inquiries' | 'storage' | 'settings';
 
@@ -40,6 +42,9 @@ export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
+  const [otpRequired, setOtpRequired] = useState(false);
+  const [otpInput, setOtpInput] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
   const [loginError, setLoginError] = useState('');
   const [isClient, setIsClient] = useState(false);
 
@@ -53,17 +58,30 @@ export default function AdminPage() {
   const [viz, setViz] = useState<VisualizationSettings>(DEFAULT_VISUALIZATION_SETTINGS);
   const [approach, setApproach] = useState<ApproachPageContent>(DEFAULT_APPROACH_CONTENT);
   const [contact, setContact] = useState<ContactPageContent>(DEFAULT_CONTACT_CONTENT);
+  const [globalProjectLayout, setGlobalProjectLayout] = useState<ProjectLayoutConfig>({
+    sectionOrder: ['hero', 'specs_narrative', 'model_3d', 'pdf', 'gallery'],
+    asideOrder: ['before_after'],
+    narrativeOrder: [],
+    galleryCategoryOrder: ['hero', 'real', 'render', 'drawing', '3d_model', 'old_site', 'diagram'],
+    galleryStyle: 'justified',
+  });
   const [inquiries, setInquiries] = useState<InquirySubmission[]>(DEFAULT_INQUIRIES);
 
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [isNewProject, setIsNewProject] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [migrating, setMigrating] = useState(false);
   const [migrationSummary, setMigrationSummary] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+  const showToast = (msg: string, type: 'success' | 'error' | 'warn' | 'info' = 'success') => {
+    if (type === 'error' || msg.toLowerCase().includes('fail') || msg.toLowerCase().includes('error')) {
+      notify.error(msg);
+    } else if (type === 'warn' || msg.toLowerCase().includes('deleted') || msg.toLowerCase().includes('removed')) {
+      notify.warn(msg);
+    } else if (type === 'info') {
+      notify.info(msg);
+    } else {
+      notify.success(msg);
+    }
   };
 
   const syncFromServer = useCallback(async () => {
@@ -79,6 +97,7 @@ export default function AdminPage() {
       if (data.viz) setViz(data.viz);
       if (data.approach) setApproach(data.approach);
       if (data.contact) setContact(data.contact);
+      if (data.globalProjectLayout) setGlobalProjectLayout(data.globalProjectLayout);
       if (Array.isArray(data.inquiries)) setInquiries(data.inquiries);
     } catch {
       // fallback to local cache
@@ -88,9 +107,16 @@ export default function AdminPage() {
   useEffect(() => {
     setIsClient(true);
     if (typeof window !== 'undefined') {
-      if (sessionStorage.getItem('dovetail_admin_auth') === 'true') {
-        setIsAuthenticated(true);
-      }
+      fetch('/api/admin/auth')
+        .then((r) => r.json())
+        .then((d) => {
+          if (d?.authenticated || sessionStorage.getItem('dovetail_admin_auth') === 'true') {
+            setIsAuthenticated(true);
+          }
+        })
+        .catch(() => {
+          if (sessionStorage.getItem('dovetail_admin_auth') === 'true') setIsAuthenticated(true);
+        });
       setProjects(getInitialProjects());
       setBlogPosts(getInitialBlogPosts());
       setSettings(loadCmsState('settings', DEFAULT_SITE_SETTINGS));
@@ -115,21 +141,62 @@ export default function AdminPage() {
     return json;
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const u = usernameInput.trim().toLowerCase();
-    const p = passwordInput.trim();
-    if ((u === 'admin' || u === 'dovetail') && (p === 'admin' || p === 'dovetail2026' || p === 'admin123')) {
+    setLoginError('');
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', username: usernameInput, password: passwordInput }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setLoginError(json.error || 'Invalid Admin ID or Password.');
+        return;
+      }
+      if (json.requiresOtp) {
+        setOtpRequired(true);
+        setMaskedEmail(json.maskedEmail || 'your email');
+        return;
+      }
       setIsAuthenticated(true);
       sessionStorage.setItem('dovetail_admin_auth', 'true');
-      setLoginError('');
-    } else {
-      setLoginError('Invalid ID or Password. Try ID: admin | Password: admin');
+    } catch {
+      setLoginError('Authentication request failed.');
     }
   };
 
-  const handleLogout = () => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError('');
+    try {
+      const res = await fetch('/api/admin/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_otp', code: otpInput }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setLoginError(json.error || 'Invalid 6-digit code.');
+        return;
+      }
+      setIsAuthenticated(true);
+      setOtpRequired(false);
+      sessionStorage.setItem('dovetail_admin_auth', 'true');
+    } catch {
+      setLoginError('OTP verification failed.');
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch('/api/admin/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => {});
     setIsAuthenticated(false);
+    setOtpRequired(false);
     sessionStorage.removeItem('dovetail_admin_auth');
   };
 
@@ -146,20 +213,39 @@ export default function AdminPage() {
             </span>
           </div>
 
-          <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div>
-              <label style={cmsStyles.label}>ADMIN ID / USERNAME</label>
-              <input type="text" autoFocus value={usernameInput} onChange={(e) => setUsernameInput(e.target.value)} placeholder="admin" style={cmsStyles.input} />
-            </div>
-            <div>
-              <label style={cmsStyles.label}>PASSWORD</label>
-              <input type="password" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} placeholder="••••••••" style={cmsStyles.input} />
-            </div>
-            {loginError && <p style={{ color: '#d32f2f', margin: 0, fontSize: '10px', fontFamily: 'var(--mono)' }}>{loginError}</p>}
-            <button type="submit" style={{ ...cmsStyles.btnPrimary, width: '100%', padding: '12px' }}>
-              AUTHENTICATE & ENTER
-            </button>
-          </form>
+          {!otpRequired ? (
+            <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div>
+                <label style={cmsStyles.label}>ADMIN ID / USERNAME</label>
+                <input type="text" autoFocus value={usernameInput} onChange={(e) => setUsernameInput(e.target.value)} placeholder="admin" style={cmsStyles.input} />
+              </div>
+              <div>
+                <label style={cmsStyles.label}>PASSWORD</label>
+                <input type="password" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} placeholder="••••••••" style={cmsStyles.input} />
+              </div>
+              {loginError && <p style={{ color: '#d32f2f', margin: 0, fontSize: '10px', fontFamily: 'var(--mono)' }}>{loginError}</p>}
+              <button type="submit" style={{ ...cmsStyles.btnPrimary, width: '100%', padding: '12px' }}>
+                AUTHENTICATE &amp; ENTER
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <p style={{ fontFamily: 'var(--mono)', fontSize: '10.5px', color: 'var(--muted)', margin: 0 }}>
+                Enter the 6-digit confirmation code sent to <strong>{maskedEmail}</strong>.
+              </p>
+              <div>
+                <label style={cmsStyles.label}>6-DIGIT EMAIL CODE</label>
+                <input type="text" autoFocus maxLength={6} value={otpInput} onChange={(e) => setOtpInput(e.target.value)} placeholder="123456" style={{ ...cmsStyles.input, letterSpacing: '0.25em', textAlign: 'center', fontSize: '16px' }} />
+              </div>
+              {loginError && <p style={{ color: '#d32f2f', margin: 0, fontSize: '10px', fontFamily: 'var(--mono)' }}>{loginError}</p>}
+              <button type="submit" style={{ ...cmsStyles.btnPrimary, width: '100%', padding: '12px' }}>
+                VERIFY CODE &amp; ENTER
+              </button>
+              <button type="button" onClick={() => setOtpRequired(false)} style={cmsStyles.btnSecondary}>
+                ← BACK TO LOGIN
+              </button>
+            </form>
+          )}
         </div>
       </div>
     );
@@ -200,8 +286,14 @@ export default function AdminPage() {
     try {
       await postCmsAction({ action: 'save_project', project: saved });
       showToast(isNewProject ? 'Project created & synced to Supabase' : 'Project saved & synced');
+      if (saved.publishStatus && ['draft', 'hold', 'private'].includes(saved.publishStatus)) {
+        notify.warn(`"${saved.name}" is set to ${saved.publishStatus.toUpperCase()} — hidden from public site.`);
+      }
+      if (!saved.heroImage) {
+        notify.warn(`"${saved.name}" has no Hero Image yet — add one for thumbnails.`);
+      }
     } catch (e: unknown) {
-      showToast(`Saved locally (${e instanceof Error ? e.message : 'DB sync failed'})`);
+      notify.error(`Saved locally only (${e instanceof Error ? e.message : 'DB sync failed'})`);
     }
   };
 
@@ -212,9 +304,9 @@ export default function AdminPage() {
     setEditingProject(null);
     try {
       await postCmsAction({ action: 'delete_project', slug });
-      showToast('Project deleted from Supabase');
+      notify.warn(`Deleted "${slug}" & purged its Cloudinary media.`);
     } catch {
-      showToast('Project removed locally');
+      notify.error('Removed locally, but failed to delete from Supabase.');
     }
   };
 
@@ -237,9 +329,9 @@ export default function AdminPage() {
     saveCmsState('blogs', next);
     try {
       await postCmsAction({ action: 'delete_blog', slug });
-      showToast('Journal post deleted');
+      notify.warn(`Deleted journal post "${slug}" from Supabase.`);
     } catch {
-      showToast('Removed locally');
+      notify.error('Removed locally, but failed to delete from Supabase.');
     }
   };
 
@@ -249,11 +341,11 @@ export default function AdminPage() {
       await postCmsAction({ action: 'seed_projects' });
       await syncFromServer();
       setMigrationSummary('Success: All 14 projects and journal posts synced to Supabase.');
-      showToast('Canonical projects & journal seeded to Supabase');
+      notify.success('Canonical projects & journal seeded to Supabase');
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Seed failed — ensure schema.sql is applied';
       setMigrationSummary(`Supabase Seed Error: ${msg}`);
-      showToast(msg);
+      notify.error(msg);
     }
   };
 
@@ -279,10 +371,19 @@ export default function AdminPage() {
           json.cleanedFilesCount ? `, ${json.cleanedFilesCount} local files cleaned` : ''
         }.`
       );
-      showToast(cleanLocal ? 'Uploaded to Cloudinary & cleaned local folder' : 'All materials uploaded to Cloudinary & linked in DB');
+      if (cleanLocal) {
+        notify.warn(`Uploaded to Cloudinary & removed ${json.cleanedFilesCount || 0} local files.`);
+      } else {
+        notify.success('All materials uploaded to Cloudinary & linked in DB');
+      }
+      if (json.failedCount > 0) {
+        notify.warn(`${json.failedCount} file(s) failed during Cloudinary migration.`);
+      }
       await syncFromServer();
     } catch (e: unknown) {
-      setMigrationSummary(`Error: ${e instanceof Error ? e.message : 'Migration failed'}`);
+      const msg = e instanceof Error ? e.message : 'Migration failed';
+      setMigrationSummary(`Error: ${msg}`);
+      notify.error(msg);
     } finally {
       setMigrating(false);
     }
@@ -294,9 +395,32 @@ export default function AdminPage() {
     saveCmsState('projects', next);
     try {
       await postCmsAction({ action: 'save_project', project: updated });
-      showToast(`Updated "${updated.name}"`);
+      notify.success(`Updated "${updated.name}"`);
     } catch {
-      showToast('Updated locally');
+      notify.error(`Updated "${updated.name}" locally only (DB sync failed)`);
+    }
+  };
+
+  const handleSaveGlobalLayout = async (layout: ProjectLayoutConfig, overwriteAll: boolean) => {
+    setGlobalProjectLayout(layout);
+    if (overwriteAll) {
+      const cleared = projects.map((p) => ({ ...p, layoutConfig: undefined }));
+      setProjects(cleared);
+      saveCmsState('projects', cleared);
+    }
+    try {
+      await postCmsAction(
+        overwriteAll
+          ? { action: 'apply_global_layout_all', layout }
+          : { action: 'save_config', id: 'project_layout', data: layout }
+      );
+      if (overwriteAll) {
+        notify.warn('Global layout applied to ALL projects — individual project overrides cleared.');
+      } else {
+        notify.success('Global project layout saved as default');
+      }
+    } catch {
+      notify.error('Saved layout locally only (Supabase sync failed)');
     }
   };
 
@@ -384,12 +508,14 @@ export default function AdminPage() {
         {activeTab === 'projects' && (
           <ProjectsTab
             projects={projects}
+            globalLayout={globalProjectLayout}
             onNewProject={openNewProject}
             onEditProject={(p) => {
               setIsNewProject(false);
               setEditingProject(p);
             }}
             onQuickUpdate={handleQuickUpdateProject}
+            onSaveGlobalLayout={handleSaveGlobalLayout}
           />
         )}
 
@@ -412,6 +538,7 @@ export default function AdminPage() {
           <PagesTab
             approach={approach}
             contact={contact}
+            blogPosts={blogPosts}
             onChangeApproach={setApproach}
             onChangeContact={setContact}
             onSaveApproach={async () => {
@@ -521,26 +648,6 @@ export default function AdminPage() {
           onSave={handleSaveProject}
           onDelete={handleDeleteProject}
         />
-      )}
-
-      {toast && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: '24px',
-            right: '24px',
-            background: '#1a1a1a',
-            color: '#fff',
-            padding: '12px 20px',
-            fontFamily: 'var(--mono)',
-            fontSize: '11px',
-            letterSpacing: '0.08em',
-            zIndex: 2000,
-            boxShadow: '0 6px 24px rgba(0,0,0,0.18)',
-          }}
-        >
-          {toast}
-        </div>
       )}
     </div>
   );

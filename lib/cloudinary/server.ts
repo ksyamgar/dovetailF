@@ -129,7 +129,7 @@ export async function uploadBufferToCloudinary(params: {
 
   const signParams: Record<string, string | number> = {
     folder,
-    ...(convertToWebp ? { format: 'webp' } : {}),
+    ...(convertToWebp ? { format: 'webp', quality: 'auto:good' } : {}),
     timestamp,
   };
   if (params.publicId) {
@@ -156,6 +156,7 @@ export async function uploadBufferToCloudinary(params: {
   form.append('folder', folder);
   if (convertToWebp) {
     form.append('format', 'webp');
+    form.append('quality', 'auto:good');
   }
   if (params.publicId) {
     form.append('public_id', params.publicId);

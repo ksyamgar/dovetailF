@@ -12,6 +12,7 @@ import {
   ApproachPageContent,
   ContactPageContent,
   BlogPost,
+  ProjectLayoutConfig,
 } from '@/types/project';
 
 async function getConfigRow<T>(id: string, fallback: T): Promise<T> {
@@ -55,6 +56,18 @@ export interface PageSeoOverride {
 export async function getPageSeo(pageSlug: string): Promise<PageSeoOverride | null> {
   const all = await getConfigRow<Record<string, PageSeoOverride>>('page_seo', {});
   return all[pageSlug] || null;
+}
+
+export const DEFAULT_GLOBAL_PROJECT_LAYOUT: ProjectLayoutConfig = {
+  sectionOrder: ['hero', 'specs_narrative', 'model_3d', 'pdf', 'gallery'],
+  asideOrder: ['before_after'],
+  narrativeOrder: [],
+  galleryCategoryOrder: ['hero', 'real', 'render', 'drawing', '3d_model', 'old_site', 'diagram'],
+  galleryStyle: 'justified',
+};
+
+export async function getGlobalProjectLayout(): Promise<ProjectLayoutConfig> {
+  return getConfigRow<ProjectLayoutConfig>('project_layout', DEFAULT_GLOBAL_PROJECT_LAYOUT);
 }
 
 function mapDbBlogPost(row: Record<string, unknown>): BlogPost {

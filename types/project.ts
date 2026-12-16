@@ -24,6 +24,45 @@ export interface PdfAttachment {
   allowDownload: boolean;
 }
 
+export interface BeforeAfterComparison {
+  beforeUrl: string;
+  afterUrl: string;
+  beforeLabel?: string;
+  afterLabel?: string;
+  title?: string;
+  caption?: string;
+}
+
+export type ProjectSectionKey =
+  | 'hero'
+  | 'specs_narrative'
+  | 'before_after'
+  | 'model_3d'
+  | 'pdf'
+  | 'gallery';
+
+export type ProjectModuleSlot = 'main' | 'specs_aside' | 'narrative_col';
+
+export type GalleryLayoutStyle = 'justified' | 'grid-3' | 'grid-2' | 'boxes-compact';
+
+export type GalleryGroupingMode = 'by_category' | 'merged_all' | 'custom_groups';
+
+export interface GalleryCategoryGroup {
+  id: string;
+  title: string;
+  categories: MediaCategory[];
+}
+
+export interface ProjectLayoutConfig {
+  sectionOrder?: ProjectSectionKey[];
+  asideOrder?: ProjectSectionKey[];
+  narrativeOrder?: ProjectSectionKey[];
+  galleryCategoryOrder?: MediaCategory[];
+  galleryStyle?: GalleryLayoutStyle;
+  galleryGroupingMode?: GalleryGroupingMode;
+  galleryGroups?: GalleryCategoryGroup[];
+}
+
 export interface ProjectMediaItem {
   id: string;
   url: string;
@@ -87,6 +126,8 @@ export interface Project {
   images: string[];
   mediaItems?: ProjectMediaItem[];
   contentBlocks?: ContentBlock[];
+  beforeAfter?: BeforeAfterComparison;
+  layoutConfig?: ProjectLayoutConfig;
   pdf?: PdfAttachment;
   model3dUrl?: string;
   videoUrl?: string;

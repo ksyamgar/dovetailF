@@ -12,6 +12,9 @@ import {
 } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
+import ProjectLayoutBuilder from './ProjectLayoutBuilder';
+import { notify } from '@/lib/ui/notify';
+import { confirmAction } from '@/lib/ui/confirm';
 
 interface Props {
   project: Project;
@@ -61,18 +64,64 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
       project.mediaItems && project.mediaItems.length > 0
         ? project.mediaItems
         : (project.images || []).map((url, idx) => ({
-            id: `m-${idx}`,
-            url,
-            caption: '',
-            category: idx === 0 ? 'hero' : 'real',
-          })),
+          id: `m-${idx}`,
+          url,
+          caption: '',
+          category: idx === 0 ? 'hero' : 'real',
+        })),
     contentBlocks: project.contentBlocks || [],
     seo: project.seo || { autoThumbnail: true },
   }));
 
-  const [tab, setTab] = useState<'overview' | 'publish' | 'media' | 'blocks' | 'seo'>('overview');
+  const [tab, setTab] = useState<'overview' | 'publish' | 'media' | 'blocks' | 'layout' | 'seo'>('overview');
   const [aiSeoBusy, setAiSeoBusy] = useState(false);
   const [aiSeoNote, setAiSeoNote] = useState<string | null>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'before' | 'after' | null>(null);
+  const [pickerScope, setPickerScope] = useState<'project' | 'all'>('project');
+  const [pickerFolder, setPickerFolder] = useState<string>('all');
+  const [pickerCat, setPickerCat] = useState<string>('all');
+  const [pickerSearch, setPickerSearch] = useState<string>('');
+  const [dbMediaUrls, setDbMediaUrls] = useState<{ url: string; label: string; folder: string; category: string }[]>([]);
+
+  const openExistingPicker = async (target: 'before' | 'after') => {
+    setPickerTarget((prev) => (prev === target ? null : target));
+    if (dbMediaUrls.length === 0) {
+      try {
+        const res = await fetch('/api/storage/usage');
+        if (res.ok) {
+          const json = await res.json();
+          const list = (json.mediaAssets || [])
+            .filter((m: { resource_type?: string; format?: string }) => m.resource_type === 'image' && m.format !== 'pdf')
+            .map((m: { secure_url: string; public_id: string; folder?: string; plate_category?: string; caption?: string }) => {
+              const projMatch = (m.folder || '').match(/projects\/([^/]+)/i);
+              return {
+                url: m.secure_url,
+                label: m.caption || m.public_id.split('/').pop() || 'media',
+                folder: projMatch ? projMatch[1] : 'general',
+                category: m.plate_category || 'real',
+              };
+            });
+          setDbMediaUrls(list);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const reorderMediaItems = (fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    const list = [...(draft.mediaItems || [])];
+    if (fromIdx >= list.length || toIdx >= list.length) return;
+    const [moved] = list.splice(fromIdx, 1);
+    list.splice(toIdx, 0, moved);
+    update(
+      'mediaItems',
+      list.map((m, i) => ({ ...m, sortOrder: i }))
+    );
+  };
 
   const generateProjectSeo = async (force = false) => {
     setAiSeoBusy(true);
@@ -173,11 +222,12 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
     });
   };
 
-  const TAB_ORDER: ('overview' | 'publish' | 'media' | 'blocks' | 'seo')[] = [
+  const TAB_ORDER: ('overview' | 'publish' | 'media' | 'blocks' | 'layout' | 'seo')[] = [
     'overview',
     'publish',
     'media',
     'blocks',
+    'layout',
     'seo',
   ];
   const TAB_LABELS: Record<(typeof TAB_ORDER)[number], string> = {
@@ -185,6 +235,7 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
     publish: 'Publish & Status',
     media: 'Media, PDF & 3D',
     blocks: 'Content Blocks',
+    layout: 'Layout & Sequence',
     seo: 'SEO & Share',
   };
   const currentTabIndex = TAB_ORDER.indexOf(tab);
@@ -196,22 +247,27 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/g, '-');
 
-  const deleteCloudUrlIfPresent = async (url?: string) => {
+  const deleteCloudUrlIfPresent = async (url?: string, label = 'Asset') => {
     if (!url || !url.includes('res.cloudinary.com')) return;
     try {
-      await fetch('/api/cloudinary/delete', {
+      const res = await fetch('/api/cloudinary/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url }),
       });
+      if (res.ok) {
+        notify.warn(`${label} permanently deleted from Cloudinary.`);
+      } else {
+        notify.error(`Could not delete ${label} from Cloudinary.`);
+      }
     } catch {
-      // ignore
+      notify.error(`Failed to reach Cloudinary delete API for ${label}.`);
     }
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', justifyContent: 'flex-end' }}>
-      <div style={{ width: '100%', maxWidth: '800px', background: '#fff', height: '100%', display: 'flex', flexDirection: 'column', boxShadow: '-8px 0 32px rgba(0,0,0,0.12)' }}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,15,15,0.58)', backdropFilter: 'blur(3px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+      <div style={{ width: '100%', maxWidth: '1240px', background: '#fff', height: '92vh', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.22)' }}>
         {/* Header */}
         <div style={{ padding: '20px 28px', borderBottom: '1px solid var(--line)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
@@ -235,6 +291,7 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
               ['publish', 'Publish & Status'],
               ['media', 'Media, PDF & 3D'],
               ['blocks', 'Content Blocks'],
+              ['layout', 'Layout & Sequence'],
               ['seo', 'SEO & Share'],
             ] as const
           ).map(([key, label]) => (
@@ -449,6 +506,316 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                 </div>
               </div>
 
+              {/* Before / After Transformation Slider */}
+              <div style={{ padding: '14px', background: '#faf9f6', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label style={{ ...cmsStyles.label, marginBottom: 0 }}>
+                    BEFORE / AFTER TRANSFORMATION SLIDER (SAME ANGLE &amp; RATIO)
+                  </label>
+                  {(draft.beforeAfter?.beforeUrl || draft.beforeAfter?.afterUrl) && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await deleteCloudUrlIfPresent(draft.beforeAfter?.beforeUrl);
+                        await deleteCloudUrlIfPresent(draft.beforeAfter?.afterUrl);
+                        update('beforeAfter', undefined);
+                      }}
+                      style={{ ...cmsStyles.btnSecondary, padding: '4px 8px', fontSize: '9px', color: '#c62828' }}
+                    >
+                      REMOVE SLIDER
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      {draft.beforeAfter?.beforeUrl && (
+                        <img
+                          src={draft.beforeAfter.beforeUrl}
+                          alt="Before"
+                          style={{ width: '48px', height: '36px', objectFit: 'cover', border: '1px solid var(--line)' }}
+                        />
+                      )}
+                      <input
+                        value={draft.beforeAfter?.beforeUrl || ''}
+                        onChange={(e) =>
+                          update('beforeAfter', {
+                            beforeUrl: e.target.value,
+                            afterUrl: draft.beforeAfter?.afterUrl || '',
+                            beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                            afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                            title: draft.beforeAfter?.title || '',
+                            caption: draft.beforeAfter?.caption || '',
+                          })
+                        }
+                        placeholder="Before (Older) Image URL"
+                        style={cmsStyles.input}
+                      />
+                      <CloudinaryUploadButton
+                        label="BEFORE"
+                        compact
+                        accept="image/*"
+                        folder={`dovetail-architecture/projects/${folderSlug}/before-after`}
+                        resourceType="image"
+                        onUploaded={(url) =>
+                          update('beforeAfter', {
+                            beforeUrl: url,
+                            afterUrl: draft.beforeAfter?.afterUrl || '',
+                            beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                            afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                            title: draft.beforeAfter?.title || '',
+                            caption: draft.beforeAfter?.caption || '',
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        onClick={() => openExistingPicker('before')}
+                        style={{ ...cmsStyles.btnSecondary, padding: '4px 6px', fontSize: '8.5px', whiteSpace: 'nowrap' }}
+                      >
+                        PICK DB
+                      </button>
+                    </div>
+                    <input
+                      value={draft.beforeAfter?.beforeLabel || ''}
+                      onChange={(e) =>
+                        update('beforeAfter', {
+                          beforeUrl: draft.beforeAfter?.beforeUrl || '',
+                          afterUrl: draft.beforeAfter?.afterUrl || '',
+                          beforeLabel: e.target.value,
+                          afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                          title: draft.beforeAfter?.title || '',
+                          caption: draft.beforeAfter?.caption || '',
+                        })
+                      }
+                      placeholder="Before Label (e.g. BEFORE · 2016)"
+                      style={cmsStyles.input}
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      {draft.beforeAfter?.afterUrl && (
+                        <img
+                          src={draft.beforeAfter.afterUrl}
+                          alt="After"
+                          style={{ width: '48px', height: '36px', objectFit: 'cover', border: '1px solid var(--line)' }}
+                        />
+                      )}
+                      <input
+                        value={draft.beforeAfter?.afterUrl || ''}
+                        onChange={(e) =>
+                          update('beforeAfter', {
+                            beforeUrl: draft.beforeAfter?.beforeUrl || '',
+                            afterUrl: e.target.value,
+                            beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                            afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                            title: draft.beforeAfter?.title || '',
+                            caption: draft.beforeAfter?.caption || '',
+                          })
+                        }
+                        placeholder="After (New) Image URL"
+                        style={cmsStyles.input}
+                      />
+                      <CloudinaryUploadButton
+                        label="AFTER"
+                        compact
+                        accept="image/*"
+                        folder={`dovetail-architecture/projects/${folderSlug}/before-after`}
+                        resourceType="image"
+                        onUploaded={(url) =>
+                          update('beforeAfter', {
+                            beforeUrl: draft.beforeAfter?.beforeUrl || '',
+                            afterUrl: url,
+                            beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                            afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                            title: draft.beforeAfter?.title || '',
+                            caption: draft.beforeAfter?.caption || '',
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        onClick={() => openExistingPicker('after')}
+                        style={{ ...cmsStyles.btnSecondary, padding: '4px 6px', fontSize: '8.5px', whiteSpace: 'nowrap' }}
+                      >
+                        PICK DB
+                      </button>
+                    </div>
+                    <input
+                      value={draft.beforeAfter?.afterLabel || ''}
+                      onChange={(e) =>
+                        update('beforeAfter', {
+                          beforeUrl: draft.beforeAfter?.beforeUrl || '',
+                          afterUrl: draft.beforeAfter?.afterUrl || '',
+                          beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                          afterLabel: e.target.value,
+                          title: draft.beforeAfter?.title || '',
+                          caption: draft.beforeAfter?.caption || '',
+                        })
+                      }
+                      placeholder="After Label (e.g. AFTER · 2024)"
+                      style={cmsStyles.input}
+                    />
+                  </div>
+                </div>
+
+                {pickerTarget && (() => {
+                  const projectItems = [
+                    ...(draft.heroImage ? [{ url: draft.heroImage, label: 'Hero Image', folder: folderSlug, category: 'hero' }] : []),
+                    ...(draft.mediaItems || [])
+                      .filter((m) => m.url)
+                      .map((m, i) => ({
+                        url: m.url,
+                        label: m.caption || `Plate ${i + 1}`,
+                        folder: folderSlug,
+                        category: m.category || 'real',
+                      })),
+                  ];
+
+                  const baseList = pickerScope === 'project'
+                    ? projectItems
+                    : Array.from(new Map([...projectItems, ...dbMediaUrls].map((x) => [x.url, x])).values());
+
+                  const folderOptions = Array.from(new Set(dbMediaUrls.map((d) => d.folder))).sort();
+
+                  const filteredPicker = baseList.filter((item) => {
+                    if (pickerScope === 'all' && pickerFolder !== 'all' && item.folder !== pickerFolder) return false;
+                    if (pickerCat !== 'all' && item.category !== pickerCat) return false;
+                    if (pickerSearch.trim()) {
+                      const q = pickerSearch.toLowerCase();
+                      return item.label.toLowerCase().includes(q) || item.folder.toLowerCase().includes(q);
+                    }
+                    return true;
+                  });
+
+                  return (
+                    <div style={{ padding: '10px', background: '#fff', border: '1px solid var(--line)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+                        <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', color: 'var(--muted)' }}>
+                          SELECT {pickerTarget.toUpperCase()} IMAGE ({filteredPicker.length})
+                        </span>
+                        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => setPickerScope('project')}
+                            style={{ ...(pickerScope === 'project' ? cmsStyles.btnPrimary : cmsStyles.btnSecondary), padding: '3px 8px', fontSize: '9px' }}
+                          >
+                            THIS PROJECT ({projectItems.length})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPickerScope('all')}
+                            style={{ ...(pickerScope === 'all' ? cmsStyles.btnPrimary : cmsStyles.btnSecondary), padding: '3px 8px', fontSize: '9px' }}
+                          >
+                            ALL DATABASE ({dbMediaUrls.length})
+                          </button>
+                          <button type="button" onClick={() => setPickerTarget(null)} style={{ ...cmsStyles.btnSecondary, padding: '3px 8px', fontSize: '9px' }}>
+                            CLOSE ×
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Drill-down Filters */}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                        <input
+                          value={pickerSearch}
+                          onChange={(e) => setPickerSearch(e.target.value)}
+                          placeholder="Search caption or filename..."
+                          style={{ ...cmsStyles.input, flex: '1 1 150px', padding: '5px 8px', fontSize: '10px' }}
+                        />
+                        {pickerScope === 'all' && (
+                          <select
+                            value={pickerFolder}
+                            onChange={(e) => setPickerFolder(e.target.value)}
+                            style={{ ...cmsStyles.input, width: '150px', padding: '5px 8px', fontSize: '10px' }}
+                          >
+                            <option value="all">All Projects</option>
+                            {folderOptions.map((f) => (
+                              <option key={f} value={f}>{f}</option>
+                            ))}
+                          </select>
+                        )}
+                        <select
+                          value={pickerCat}
+                          onChange={(e) => setPickerCat(e.target.value)}
+                          style={{ ...cmsStyles.input, width: '170px', padding: '5px 8px', fontSize: '10px' }}
+                        >
+                          <option value="all">All Plate Categories</option>
+                          {MEDIA_CATEGORIES.map((mc) => (
+                            <option key={mc.value} value={mc.value}>{mc.label}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {filteredPicker.length === 0 ? (
+                        <div style={{ padding: '20px', textAlign: 'center', fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--muted)' }}>
+                          No images match these filters.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '6px', maxHeight: '190px', overflowY: 'auto' }}>
+                          {filteredPicker.map((item, i) => (
+                            <button
+                              key={i}
+                              type="button"
+                              title={`${item.label} (${item.folder})`}
+                              onClick={() => {
+                                update('beforeAfter', {
+                                  beforeUrl: pickerTarget === 'before' ? item.url : draft.beforeAfter?.beforeUrl || '',
+                                  afterUrl: pickerTarget === 'after' ? item.url : draft.beforeAfter?.afterUrl || '',
+                                  beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                                  afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                                  title: draft.beforeAfter?.title || '',
+                                  caption: draft.beforeAfter?.caption || '',
+                                });
+                                setPickerTarget(null);
+                              }}
+                              style={{ padding: 0, border: '1px solid var(--line)', background: '#faf9f6', cursor: 'pointer', aspectRatio: '1 / 1', overflow: 'hidden' }}
+                            >
+                              <img src={item.url} alt={item.label} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px' }}>
+                  <input
+                    value={draft.beforeAfter?.title || ''}
+                    onChange={(e) =>
+                      update('beforeAfter', {
+                        beforeUrl: draft.beforeAfter?.beforeUrl || '',
+                        afterUrl: draft.beforeAfter?.afterUrl || '',
+                        beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                        afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                        title: e.target.value,
+                        caption: draft.beforeAfter?.caption || '',
+                      })
+                    }
+                    placeholder="Section Title (optional)"
+                    style={cmsStyles.input}
+                  />
+                  <input
+                    value={draft.beforeAfter?.caption || ''}
+                    onChange={(e) =>
+                      update('beforeAfter', {
+                        beforeUrl: draft.beforeAfter?.beforeUrl || '',
+                        afterUrl: draft.beforeAfter?.afterUrl || '',
+                        beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                        afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                        title: draft.beforeAfter?.title || '',
+                        caption: e.target.value,
+                      })
+                    }
+                    placeholder="Comparison caption (optional)"
+                    style={cmsStyles.input}
+                  />
+                </div>
+              </div>
+
               {/* Project PDF Dossier */}
               <div style={{ padding: '14px', background: '#faf9f6', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <label style={{ ...cmsStyles.label, marginBottom: 0 }}>PROJECT PDF DOSSIER / PRESENTATION</label>
@@ -553,63 +920,157 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   {(draft.mediaItems || []).map((item, idx) => (
-                    <div key={item.id} style={{ padding: '10px', background: '#faf9f6', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '2fr auto 1fr auto', gap: '8px' }}>
-                        <input
-                          value={item.url}
-                          onChange={(e) => {
-                            const next = [...(draft.mediaItems || [])];
-                            next[idx] = { ...item, url: e.target.value };
-                            update('mediaItems', next);
-                          }}
-                          placeholder="Image / Drawing URL"
-                          style={cmsStyles.input}
-                        />
-                        <CloudinaryUploadButton
-                          label="UPLOAD"
-                          accept="image/*"
-                          folder={`dovetail-architecture/projects/${folderSlug}/gallery`}
-                          resourceType="image"
-                          onUploaded={(url) => {
-                            const next = [...(draft.mediaItems || [])];
-                            next[idx] = { ...item, url };
-                            update('mediaItems', next);
-                          }}
-                        />
-                        <select
-                          value={item.category}
-                          onChange={(e) => {
-                            const next = [...(draft.mediaItems || [])];
-                            next[idx] = { ...item, category: e.target.value as MediaCategory };
-                            update('mediaItems', next);
-                          }}
-                          style={cmsStyles.input}
-                        >
-                          {MEDIA_CATEGORIES.map((mc) => (
-                            <option key={mc.value} value={mc.value}>{mc.label}</option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteCloudUrlIfPresent(item.url);
-                            update('mediaItems', (draft.mediaItems || []).filter((m) => m.id !== item.id));
-                          }}
-                          style={{ ...cmsStyles.btnSecondary, color: '#c62828' }}
-                        >
-                          ×
-                        </button>
+                    <div
+                      key={item.id}
+                      draggable
+                      onDragStart={() => setDragIdx(idx)}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverIdx !== idx) setDragOverIdx(idx);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (dragIdx !== null) reorderMediaItems(dragIdx, idx);
+                        setDragIdx(null);
+                        setDragOverIdx(null);
+                      }}
+                      onDragEnd={() => {
+                        setDragIdx(null);
+                        setDragOverIdx(null);
+                      }}
+                      style={{
+                        padding: '10px',
+                        background: dragOverIdx === idx ? '#f0eee8' : '#faf9f6',
+                        border: dragOverIdx === idx ? '1px dashed #1a1a1a' : '1px solid var(--line)',
+                        opacity: dragIdx === idx ? 0.5 : 1,
+                        display: 'flex',
+                        gap: '10px',
+                        alignItems: 'flex-start',
+                        cursor: 'grab',
+                        transition: 'background 0.15s ease',
+                      }}
+                    >
+                      {/* Drag Handle + Order Controls */}
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', paddingTop: '4px', userSelect: 'none' }}>
+                        <span title="Drag to reorder" style={{ fontFamily: 'var(--mono)', fontSize: '12px', color: 'var(--muted)', letterSpacing: '1px', cursor: 'grab' }}>
+                          ⋮⋮
+                        </span>
+                        <span style={{ fontFamily: 'var(--mono)', fontSize: '9px', color: 'var(--muted)' }}>
+                          #{idx + 1}
+                        </span>
+                        <div style={{ display: 'flex', gap: '2px' }}>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => reorderMediaItems(idx, idx - 1)}
+                            title="Move up"
+                            style={{ ...cmsStyles.btnSecondary, padding: '1px 4px', fontSize: '9px', opacity: idx === 0 ? 0.35 : 1 }}
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === (draft.mediaItems?.length || 1) - 1}
+                            onClick={() => reorderMediaItems(idx, idx + 1)}
+                            title="Move down"
+                            style={{ ...cmsStyles.btnSecondary, padding: '1px 4px', fontSize: '9px', opacity: idx === (draft.mediaItems?.length || 1) - 1 ? 0.35 : 1 }}
+                          >
+                            ↓
+                          </button>
+                        </div>
                       </div>
-                      <input
-                        value={item.caption || ''}
-                        onChange={(e) => {
-                          const next = [...(draft.mediaItems || [])];
-                          next[idx] = { ...item, caption: e.target.value };
-                          update('mediaItems', next);
-                        }}
-                        placeholder="Caption / Plate description"
-                        style={cmsStyles.input}
-                      />
+
+                      <div style={{ width: '72px', height: '72px', flexShrink: 0, border: '1px solid var(--line)', background: '#eae8e1', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+                        {item.url ? (
+                          <img
+                            src={item.url}
+                            alt={item.caption || `Plate ${idx + 1}`}
+                            loading="lazy"
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                        ) : (
+                          <span style={{ fontFamily: 'var(--mono)', fontSize: '9px', color: 'var(--muted)' }}>
+                            NO IMG
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0 }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '2fr auto 1fr auto', gap: '8px' }}>
+                          <input
+                            value={item.url}
+                            onChange={(e) => {
+                              const next = [...(draft.mediaItems || [])];
+                              next[idx] = { ...item, url: e.target.value };
+                              update('mediaItems', next);
+                            }}
+                            placeholder="Image / Drawing URL"
+                            style={cmsStyles.input}
+                          />
+                          <CloudinaryUploadButton
+                            label="UPLOAD"
+                            accept="image/*"
+                            folder={`dovetail-architecture/projects/${folderSlug}/gallery`}
+                            resourceType="image"
+                            onUploaded={(url) => {
+                              const next = [...(draft.mediaItems || [])];
+                              next[idx] = { ...item, url };
+                              update('mediaItems', next);
+                            }}
+                          />
+                          <select
+                            value={item.category}
+                            onChange={(e) => {
+                              const next = [...(draft.mediaItems || [])];
+                              next[idx] = { ...item, category: e.target.value as MediaCategory };
+                              update('mediaItems', next);
+                            }}
+                            style={cmsStyles.input}
+                          >
+                            {MEDIA_CATEGORIES.map((mc) => (
+                              <option key={mc.value} value={mc.value}>{mc.label}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const isCloud = Boolean(item.url && item.url.includes('res.cloudinary.com'));
+                              const confirmed = await confirmAction({
+                                title: isCloud ? 'Delete Plate & Cloudinary Image' : 'Remove Gallery Plate',
+                                message: isCloud
+                                  ? 'Remove this plate and permanently delete the image from Cloudinary to save space?'
+                                  : 'Remove this plate from the project gallery?',
+                                confirmLabel: isCloud ? 'DELETE FROM CLOUDINARY' : 'REMOVE PLATE',
+                                tone: isCloud ? 'danger' : 'warn',
+                              });
+                              if (!confirmed) return;
+                              await deleteCloudUrlIfPresent(item.url);
+                              update('mediaItems', (draft.mediaItems || []).filter((m) => m.id !== item.id));
+                            }}
+                            style={{
+                              ...cmsStyles.btnSecondary,
+                              padding: '9px 14px',
+                              fontSize: '10px',
+                              fontWeight: 600,
+                              color: '#c62828',
+                              background: '#fff5f5',
+                              border: '1px solid #ef9a9a',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            DELETE
+                          </button>
+                        </div>
+                        <input
+                          value={item.caption || ''}
+                          onChange={(e) => {
+                            const next = [...(draft.mediaItems || [])];
+                            next[idx] = { ...item, caption: e.target.value };
+                            update('mediaItems', next);
+                          }}
+                          placeholder="Caption / Plate description"
+                          style={cmsStyles.input}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -653,18 +1114,18 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                         block.type === 'paragraph' ||
                         block.type === 'normal' ||
                         block.type === 'quote') && (
-                        <textarea
-                          rows={block.type === 'paragraph' ? 3 : 2}
-                          value={block.text || ''}
-                          onChange={(e) => {
-                            const next = [...(draft.contentBlocks || [])];
-                            next[idx] = { ...block, text: e.target.value };
-                            update('contentBlocks', next);
-                          }}
-                          placeholder={`Enter ${block.type} content...`}
-                          style={cmsStyles.textarea}
-                        />
-                      )}
+                          <textarea
+                            rows={block.type === 'paragraph' ? 3 : 2}
+                            value={block.text || ''}
+                            onChange={(e) => {
+                              const next = [...(draft.contentBlocks || [])];
+                              next[idx] = { ...block, text: e.target.value };
+                              update('contentBlocks', next);
+                            }}
+                            placeholder={`Enter ${block.type} content...`}
+                            style={cmsStyles.textarea}
+                          />
+                        )}
 
                       {(block.type === 'bullet_list' || block.type === 'numbered_list') && (
                         <textarea
@@ -823,6 +1284,13 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
             </>
           )}
 
+          {tab === 'layout' && (
+            <ProjectLayoutBuilder
+              project={draft}
+              onChange={(nextCfg) => update('layoutConfig', nextCfg)}
+            />
+          )}
+
           {tab === 'seo' && (
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '12px', background: '#faf9f6', border: '1px solid var(--line)' }}>
@@ -915,8 +1383,14 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
               {!isNew && onDelete && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (window.confirm(`Delete "${draft.name}" and delete all its media files from Cloudinary?`)) {
+                  onClick={async () => {
+                    const confirmed = await confirmAction({
+                      title: 'Delete Project & Cloud Media',
+                      message: `Permanently delete "${draft.name}" and purge all its media files from Cloudinary?`,
+                      confirmLabel: 'DELETE PROJECT',
+                      tone: 'danger',
+                    });
+                    if (confirmed) {
                       onDelete(draft.slug);
                     }
                   }}
@@ -940,7 +1414,7 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                   type="button"
                   onClick={() => {
                     if (tab === 'overview' && !draft.name.trim()) {
-                      window.alert('Please enter a Project Name before continuing.');
+                      notify.warn('Please enter a Project Name before continuing.');
                       return;
                     }
                     setTab(nextTabKey);

@@ -9,6 +9,7 @@ import {
   AnalyticsSummary,
 } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
+import { confirmAction } from '@/lib/ui/confirm';
 
 interface Props {
   projects: Project[];
@@ -355,8 +356,14 @@ export default function DashboardTab({
               <button
                 type="button"
                 disabled={migrating}
-                onClick={() => {
-                  if (window.confirm('Upload all local /public/projects files to Cloudinary, link them in Supabase, and delete the migrated local files to keep the repo clean?')) {
+                onClick={async () => {
+                  const confirmed = await confirmAction({
+                    title: 'Migrate & Clean Local Folder',
+                    message: 'Upload all local /public/projects files to Cloudinary, link them in Supabase, and delete the migrated local files to keep the repo clean?',
+                    confirmLabel: 'MIGRATE & CLEAN',
+                    tone: 'warn',
+                  });
+                  if (confirmed) {
                     onMigrateCloudinary(true);
                   }
                 }}

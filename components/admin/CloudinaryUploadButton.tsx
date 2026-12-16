@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { cmsStyles } from './AdminStyles';
+import { notify } from '@/lib/ui/notify';
 
 interface Props {
   label?: string;
@@ -43,9 +44,12 @@ export default function CloudinaryUploadButton({
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Upload failed');
       }
+      notify.success(`Uploaded ${file.name} to Cloudinary.`);
       onUploaded(json.url);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Upload error');
+      const msg = err instanceof Error ? err.message : 'Upload error';
+      setError(msg);
+      notify.error(`Upload failed: ${msg}`);
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
