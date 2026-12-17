@@ -6,6 +6,7 @@ import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
 import { notify } from '@/lib/ui/notify';
 import { confirmAction } from '@/lib/ui/confirm';
+import InfoHint from './InfoHint';
 
 interface Props {
   posts: BlogPost[];
@@ -120,9 +121,16 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
     <div style={cmsStyles.card}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
         <div>
-          <h3 style={cmsStyles.sectionTitle}>Studio Journal &amp; Blog Posts (/blog)</h3>
+          <h3 style={cmsStyles.sectionTitle}>
+            Studio Journal &amp; Blog Posts (/blog)
+            <InfoHint
+              title="Essays, Field Notes & Monographs"
+              summary="Publish articles, research notes, and downloadable or view-only PDF documents on your Studio Journal page."
+              howToUse="Click '+ NEW JOURNAL POST', add a cover photo (or pick from your existing Media Library), attach an optional PDF, and build sections below."
+            />
+          </h3>
           <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-            Publish research notes, architectural essays, and downloadable or view-only PDF monographs. Deleting removes Cloudinary files too.
+            Publish research notes, architectural essays, and downloadable or view-only PDF monographs. Deleting removes hosted media files too.
           </p>
         </div>
         <button type="button" onClick={openNew} style={cmsStyles.btnPrimary}>
@@ -230,7 +238,14 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
             </div>
 
             <div>
-              <label style={cmsStyles.label}>COVER IMAGE (CLOUDINARY)</label>
+              <label style={{ ...cmsStyles.label, display: 'flex', alignItems: 'center' }}>
+                ARTICLE COVER PHOTO
+                <InfoHint
+                  title="Journal Cover Image"
+                  summary="Displayed at the top of the article and on Studio Journal listing cards."
+                  howToUse="Click 'UPLOAD IMAGE' for a new photo, or click 'PICK DB' to reuse an existing project photo."
+                />
+              </label>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                 {editing.coverImage && (
                   <img
@@ -267,7 +282,7 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
                 <div style={{ marginTop: '8px', padding: '10px', background: '#faf9f6', border: '1px solid var(--line)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
                     <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', color: 'var(--muted)' }}>
-                      PICK COVER FROM CLOUDINARY DB ({dbMedia.length})
+                      PICK COVER FROM MEDIA LIBRARY ({dbMedia.length})
                     </span>
                     <button type="button" onClick={() => setShowCoverPicker(false)} style={{ ...cmsStyles.btnSecondary, padding: '3px 8px', fontSize: '9px' }}>
                       CLOSE ×
@@ -316,7 +331,7 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
                       },
                     })
                   }
-                  placeholder="PDF URL or upload to Cloudinary"
+                  placeholder="PDF link or upload a file"
                   style={cmsStyles.input}
                 />
                 <CloudinaryUploadButton

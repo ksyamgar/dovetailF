@@ -443,7 +443,7 @@ export default function AdminPage() {
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px', paddingBottom: '20px', borderBottom: '1px solid var(--line)', marginBottom: '24px' }}>
           <div>
             <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', letterSpacing: '0.16em', color: 'var(--muted)', textTransform: 'uppercase' }}>
-              STUDIO CONTENT MANAGEMENT SYSTEM · {supabaseConnected ? 'SUPABASE LIVE' : 'LOCAL MODE'}
+              STUDIO CONTENT MANAGEMENT SYSTEM · {supabaseConnected ? 'CLOUD SYNC LIVE' : 'OFFLINE DRAFT MODE'}
             </span>
             <h1 style={{ fontFamily: 'var(--serif)', fontSize: '34px', fontWeight: 400, margin: '6px 0 0' }}>
               Dovetail Admin Portal

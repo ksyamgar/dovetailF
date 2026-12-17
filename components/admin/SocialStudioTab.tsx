@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Project, BlogPost, ApproachPageContent, ContactPageContent } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import type { SocialKitPayload } from '@/app/api/ai/social/route';
+import InfoHint from './InfoHint';
 
 interface Props {
   projects: Project[];
@@ -286,10 +287,17 @@ export default function SocialStudioTab({
       <div style={cmsStyles.card}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
           <div>
-            <h2 style={cmsStyles.sectionTitle}>AI Social Media Studio &amp; Search Reach (OpenRouter)</h2>
+            <h2 style={cmsStyles.sectionTitle}>
+              AI Social Media Studio &amp; Google Search Reach
+              <InfoHint
+                title="AI Social Posts & Search Previews"
+                summary="Automatically drafts ready-to-post captions (Instagram, LinkedIn, X, Pinterest, Facebook) and Google Search titles/descriptions for your studio."
+                howToUse="Pick any Project, Journal article, or Page, choose a writing tone, and click Generate. Past drafts are saved so re-opening uses 0 daily AI credits."
+              />
+            </h2>
             <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-              OpenRouter: {aiStatus?.configured ? `READY (${aiStatus.model})` : 'ADD OPENROUTER_API_KEY IN .env.local'} ·
-              Cached Generations: {aiStatus?.cachedCount ?? 0} · SEO Reach Readiness: {seoScore}%
+              AI Assistant: {aiStatus?.configured ? 'READY' : 'NEEDS API KEY IN SERVER SETUP'} ·
+              Saved Drafts Reused: {aiStatus?.cachedCount ?? 0} · Search Optimization Score: {seoScore}%
             </p>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -308,7 +316,7 @@ export default function SocialStudioTab({
           {/* Controls */}
           <div style={cmsStyles.card}>
             <h3 style={cmsStyles.sectionTitle}>1. Select Content &amp; Tone</h3>
-            <p style={cmsStyles.sectionSub}>Generations are cached in Supabase so reloading costs 0 tokens.</p>
+            <p style={cmsStyles.sectionSub}>Saved drafts are reused automatically so reloading costs 0 daily AI credits.</p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
@@ -574,20 +582,34 @@ export default function SocialStudioTab({
           <div style={cmsStyles.card}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <div>
-                <h3 style={cmsStyles.sectionTitle}>Organic Reach &amp; Project Bulk SEO</h3>
+                <h3 style={cmsStyles.sectionTitle}>
+                  Google Search Visibility &amp; Project Descriptions
+                  <InfoHint
+                    title="Bulk Google Search Descriptions"
+                    summary="Writes clear search titles, 150-character summaries, and keywords so clients find your projects on Google."
+                    howToUse="Click Auto-Fill Missing Project SEO to generate only for projects that are still missing descriptions."
+                  />
+                </h3>
                 <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-                  {projectsWithSeo}/{projects.length} projects &amp; {pagesWithSeo}/{STATIC_PAGES.length} pages have tailored SEO + JSON-LD structured data.
-                  Bulk fill skips items that already have SEO to save tokens.
+                  {projectsWithSeo}/{projects.length} projects &amp; {pagesWithSeo}/{STATIC_PAGES.length} pages have custom Google Search previews.
+                  Bulk fill skips items that already have descriptions to save your daily AI limit.
                 </p>
               </div>
               <button type="button" disabled={bulkBusy} onClick={handleBulkProjectSeo} style={cmsStyles.btnPrimary}>
-                {bulkBusy ? 'GENERATING MISSING SEO...' : '✨ AUTO-FILL MISSING PROJECT SEO'}
+                {bulkBusy ? 'WRITING MISSING SEO...' : '✨ AUTO-FILL MISSING PROJECT SEO'}
               </button>
             </div>
           </div>
 
           <div style={cmsStyles.card}>
-            <h3 style={cmsStyles.sectionTitle}>Site Pages SEO (Editable + OpenRouter AI)</h3>
+            <h3 style={cmsStyles.sectionTitle}>
+              Main Website Pages — Search &amp; Link Previews
+              <InfoHint
+                title="Page Search Titles & Descriptions"
+                summary="Controls the title and snippet shown when your Home, Projects, Approach, Journal, or Contact page appears on Google or is shared on WhatsApp."
+                howToUse="Click ✨ AUTO-SEO to generate an AI suggestion, edit freely, then click SAVE."
+              />
+            </h3>
             <p style={cmsStyles.sectionSub}>Customize search titles, descriptions, and keywords for every main page.</p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>

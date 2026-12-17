@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { ApproachPageContent, ContactPageContent, BlogPost } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
+import InfoHint from './InfoHint';
 
 interface Props {
   approach: ApproachPageContent;
@@ -93,7 +94,14 @@ export default function PagesTab({
 
       {subTab === 'approach' ? (
         <div style={cmsStyles.card}>
-          <h3 style={cmsStyles.sectionTitle}>Approach Page Content</h3>
+          <h3 style={cmsStyles.sectionTitle}>
+            Approach Page Content
+            <InfoHint
+              title="Practice Philosophy & Publications"
+              summary="Controls the text, 3-pillar methodology cards, photos, and research publications shown on /approach."
+              howToUse="Edit text directly, add new pillars or import existing Journal articles under Field Publications, then click 'SAVE APPROACH PAGE'."
+            />
+          </h3>
           <p style={cmsStyles.sectionSub}>Customize practice philosophy, pillars, quotes, images, and field publications.</p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -296,7 +304,14 @@ export default function PagesTab({
         </div>
       ) : (
         <div style={cmsStyles.card}>
-          <h3 style={cmsStyles.sectionTitle}>Contact Page Content</h3>
+          <h3 style={cmsStyles.sectionTitle}>
+            Contact Page Content
+            <InfoHint
+              title="Contact Page & Studio Locations"
+              summary="Updates the headline, studio hours, timezone, and office address cards shown on /contact."
+              howToUse="Edit fields or add satellite studio offices below, then click 'SAVE CONTACT PAGE'."
+            />
+          </h3>
           <p style={cmsStyles.sectionSub}>Customize inquiry copy, studio hours, timezone, and office locations.</p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>

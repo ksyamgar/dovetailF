@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Project, ProjectCategory, PublishStatus, ProjectLayoutConfig } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import { confirmAction } from '@/lib/ui/confirm';
+import InfoHint from './InfoHint';
 import ProjectLayoutBuilder, {
   DEFAULT_SECTION_ORDER,
   DEFAULT_ASIDE_ORDER,
@@ -172,9 +173,16 @@ export default function ProjectsTab({
       {/* Header Row */}
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
         <div>
-          <h2 style={cmsStyles.sectionTitle}>Architectural Portfolio ({filtered.length} / {projects.length})</h2>
+          <h2 style={cmsStyles.sectionTitle}>
+            Architectural Portfolio ({filtered.length} / {projects.length})
+            <InfoHint
+              title="Managing Studio Projects"
+              summary="Add new projects, edit photos/drawings/PDFs, set Featured stars, or arrange how every project page is structured."
+              howToUse="Click any thumbnail to edit, click the ★ badge to highlight on the homepage slideshow, or use 'GLOBAL LAYOUT & SEQUENCE' to reorder sections across all projects."
+            />
+          </h2>
           <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-            Filter by typology, sort by plates or year, toggle featured status inline, or open the full studio editor.
+            Filter by typology, sort by plates or views, toggle featured status inline, or open the full studio editor.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>

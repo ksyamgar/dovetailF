@@ -5,6 +5,7 @@ import { SiteSettings } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
 import { notify } from '@/lib/ui/notify';
+import InfoHint from './InfoHint';
 
 interface Props {
   settings: SiteSettings;
@@ -137,7 +138,14 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
             <input value={settings.practiceName} onChange={(e) => update('practiceName', e.target.value)} style={cmsStyles.input} />
           </div>
           <div>
-            <label style={cmsStyles.label}>LOGO IMAGE (CLOUDINARY)</label>
+            <label style={{ ...cmsStyles.label, display: 'flex', alignItems: 'center' }}>
+              STUDIO LOGO IMAGE
+              <InfoHint
+                title="Studio Header & Footer Logo"
+                summary="Appears in the top navigation bar and footer across all pages."
+                howToUse="Click 'UPLOAD LOGO' to pick a PNG/SVG/WebP file. It automatically optimizes for fast loading."
+              />
+            </label>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input value={settings.logoUrl || ''} onChange={(e) => update('logoUrl', e.target.value)} style={cmsStyles.input} />
               <CloudinaryUploadButton label="UPLOAD LOGO" folder="dovetail-architecture/brand" onUploaded={(url) => update('logoUrl', url)} />
@@ -181,20 +189,28 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
       </div>
 
       <div style={cmsStyles.card}>
-        <h3 style={cmsStyles.sectionTitle}>Default SEO, Social & Database</h3>
-        <p style={cmsStyles.sectionSub}>Fallback OpenGraph metadata and persistence status.</p>
+        <h3 style={cmsStyles.sectionTitle}>
+          Default Search Previews, Social Links &amp; Backup
+          <InfoHint
+            title="Default Google & WhatsApp Previews"
+            summary="Sets the fallback title, description, and keywords when sharing studio links on WhatsApp, LinkedIn, or Google."
+            howToUse="Fill in your studio's main description and click 'Save Settings'. Click 'Export JSON Backup' anytime to download a copy of all site content."
+            align="right"
+          />
+        </h3>
+        <p style={cmsStyles.sectionSub}>Fallback search/share descriptions and live sync status.</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
-            <label style={cmsStyles.label}>DEFAULT META TITLE</label>
+            <label style={cmsStyles.label}>DEFAULT GOOGLE SEARCH TITLE</label>
             <input value={settings.seoDefaultTitle || ''} onChange={(e) => update('seoDefaultTitle', e.target.value)} style={cmsStyles.input} />
           </div>
           <div>
-            <label style={cmsStyles.label}>DEFAULT META DESCRIPTION</label>
+            <label style={cmsStyles.label}>DEFAULT GOOGLE SEARCH DESCRIPTION</label>
             <textarea rows={3} value={settings.seoDefaultDescription || ''} onChange={(e) => update('seoDefaultDescription', e.target.value)} style={cmsStyles.textarea} />
           </div>
           <div>
-            <label style={cmsStyles.label}>SEO KEYWORDS (COMMA SEPARATED)</label>
+            <label style={cmsStyles.label}>SEARCH KEYWORDS (COMMA SEPARATED)</label>
             <input value={settings.seoKeywords || ''} onChange={(e) => update('seoKeywords', e.target.value)} style={cmsStyles.input} />
           </div>
           <div>
@@ -216,12 +232,12 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
 
           <div style={{ padding: '12px', background: '#faf9f6', border: '1px solid var(--line)', fontFamily: 'var(--mono)', fontSize: '10.5px' }}>
             <div style={{ marginBottom: '4px', fontWeight: 600 }}>
-              DATABASE: {supabaseConnected ? 'SUPABASE CONNECTED' : 'LOCAL STORAGE FALLBACK'}
+              LIVE WEBSITE STORAGE: {supabaseConnected ? 'CONNECTED & AUTO-SYNCING' : 'OFFLINE DRAFT MODE'}
             </div>
             <div style={{ color: 'var(--muted)' }}>
               {supabaseConnected
-                ? 'All changes persist to Supabase PostgreSQL and invalidate public page caches.'
-                : 'Ensure Supabase keys are in .env.local and scripts/schema.sql has been executed.'}
+                ? 'All changes save directly to your studio cloud database and immediately update the live website.'
+                : 'Cloud database keys are not connected yet — edits are saved locally in this browser only.'}
             </div>
           </div>
 
@@ -230,22 +246,29 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
               SAVE SETTINGS
             </button>
             <button type="button" onClick={onExportBackup} style={cmsStyles.btnSecondary}>
-              EXPORT JSON BACKUP
+              DOWNLOAD FULL BACKUP (.JSON)
             </button>
           </div>
         </div>
       </div>
 
-      {/* In-CMS Email Setup (Resend) */}
+      {/* Direct Email Replies Setup */}
       <div style={cmsStyles.card}>
-        <h3 style={cmsStyles.sectionTitle}>In-CMS Email Setup (Resend)</h3>
+        <h3 style={cmsStyles.sectionTitle}>
+          Direct Email Sending Setup
+          <InfoHint
+            title="Reply to Clients from Inside CMS"
+            summary="Lets you send replies directly from the Messages & Inquiries tab and enables 6-digit login verification codes via email."
+            howToUse="Create a free API key at resend.com/api-keys, paste it here, and click Save Email Setup. Keep onboarding@resend.dev until you verify your studio domain."
+          />
+        </h3>
         <p style={cmsStyles.sectionSub}>
-          Status: {emailCfg.configured ? 'CONFIGURED (READY TO SEND FROM INBOX)' : 'NOT CONFIGURED'} — Send replies directly from Messages without Outlook.
+          Status: {emailCfg.configured ? 'ACTIVE (READY TO SEND EMAILS)' : 'NOT CONFIGURED'} — Reply to inquiries directly here without opening Outlook or Gmail.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
-            <label style={cmsStyles.label}>RESEND API KEY</label>
+            <label style={cmsStyles.label}>EMAIL SERVICE API KEY (RESEND)</label>
             <input
               type="password"
               value={emailCfg.resendApiKey}
@@ -256,7 +279,7 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div>
-              <label style={cmsStyles.label}>FROM NAME</label>
+              <label style={cmsStyles.label}>SENDER NAME</label>
               <input
                 value={emailCfg.fromName}
                 onChange={(e) => setEmailCfg({ ...emailCfg, fromName: e.target.value })}
@@ -264,7 +287,7 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
               />
             </div>
             <div>
-              <label style={cmsStyles.label}>FROM EMAIL</label>
+              <label style={cmsStyles.label}>SENDER EMAIL</label>
               <input
                 value={emailCfg.fromEmail}
                 onChange={(e) => setEmailCfg({ ...emailCfg, fromEmail: e.target.value })}
@@ -274,7 +297,7 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
             </div>
           </div>
           <div>
-            <label style={cmsStyles.label}>REPLY-TO EMAIL</label>
+            <label style={cmsStyles.label}>REPLY-TO STUDIO EMAIL</label>
             <input
               value={emailCfg.replyTo}
               onChange={(e) => setEmailCfg({ ...emailCfg, replyTo: e.target.value })}
@@ -291,11 +314,11 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
           </div>
 
           <div style={{ padding: '12px', background: '#faf9f6', border: '1px solid var(--line)', fontFamily: 'var(--mono)', fontSize: '10.5px', lineHeight: 1.65 }}>
-            <div style={{ fontWeight: 600, marginBottom: '4px' }}>HOW TO GET &amp; ADD YOUR RESEND API KEY:</div>
+            <div style={{ fontWeight: 600, marginBottom: '4px' }}>HOW TO SET UP FREE EMAIL SENDING (1 MINUTE):</div>
             <ol style={{ margin: 0, paddingLeft: '18px', color: 'var(--muted)' }}>
               <li>Sign up / log in at <a href="https://resend.com/api-keys" target="_blank" rel="noreferrer" style={{ color: 'var(--fg)', textDecoration: 'underline' }}>resend.com/api-keys</a> and click <strong>Create API Key</strong> (starts with <code>re_</code>).</li>
-              <li>Paste the key into <strong>RESEND API KEY</strong> above and click <strong>SAVE EMAIL SETUP</strong> (stored in Supabase — no code or <code>.env</code> edit needed).</li>
-              <li>Use <code>onboarding@resend.dev</code> as <strong>From Email</strong> for free testing, or verify your domain at <a href="https://resend.com/domains" target="_blank" rel="noreferrer" style={{ color: 'var(--fg)', textDecoration: 'underline' }}>resend.com/domains</a> to send from your studio email.</li>
+              <li>Paste that key into <strong>EMAIL SERVICE API KEY</strong> above and click <strong>SAVE EMAIL SETUP</strong> (saved safely on the server — no coding needed).</li>
+              <li>Use <code>onboarding@resend.dev</code> as <strong>Sender Email</strong> for free testing, or verify your studio domain at <a href="https://resend.com/domains" target="_blank" rel="noreferrer" style={{ color: 'var(--fg)', textDecoration: 'underline' }}>resend.com/domains</a> to send directly from your studio email.</li>
             </ol>
           </div>
         </div>
@@ -303,9 +326,17 @@ export default function SettingsTab({ settings, supabaseConnected, onChange, onS
 
       {/* Admin Security, Password & Email 2FA */}
       <div style={cmsStyles.card}>
-        <h3 style={cmsStyles.sectionTitle}>Admin Security &amp; Email 2FA</h3>
+        <h3 style={cmsStyles.sectionTitle}>
+          Admin Login &amp; Email Verification (2FA)
+          <InfoHint
+            title="Admin Password & 2-Step Email Code"
+            summary="Protects your admin portal with a personal username, password, and optional 6-digit one-time code sent to your email."
+            howToUse="Enter your current password, type a new password (or change 2FA email), and click Save. Make sure Direct Email Sending above is active before enabling 2FA."
+            align="right"
+          />
+        </h3>
         <p style={cmsStyles.sectionSub}>
-          Change CMS password (salted scrypt hash in Supabase) and enable 6-digit email verification code on login.
+          Change your admin password and optionally require a 6-digit email confirmation code at login.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

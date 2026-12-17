@@ -15,6 +15,7 @@ import CloudinaryUploadButton from './CloudinaryUploadButton';
 import ProjectLayoutBuilder from './ProjectLayoutBuilder';
 import { notify } from '@/lib/ui/notify';
 import { confirmAction } from '@/lib/ui/confirm';
+import InfoHint from './InfoHint';
 
 interface Props {
   project: Project;
@@ -546,7 +547,14 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
           {tab === 'media' && (
             <>
               <div>
-                <label style={cmsStyles.label}>HERO IMAGE (CLOUDINARY)</label>
+                <label style={{ ...cmsStyles.label, display: 'flex', alignItems: 'center' }}>
+                  HERO COVER PHOTO
+                  <InfoHint
+                    title="Project Main Cover Photo"
+                    summary="Shown on the Portfolio grid, top slideshow, 3D map preview, and social media link cards."
+                    howToUse="Upload a new photo or click 'PICK DB' to select one already uploaded to your project or studio library."
+                  />
+                </label>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   {draft.heroImage && (
                     <img
@@ -588,7 +596,14 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
 
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
                 <div>
-                  <label style={cmsStyles.label}>HERO VIDEO URL (CLOUDINARY / YOUTUBE / VIMEO)</label>
+                  <label style={{ ...cmsStyles.label, display: 'flex', alignItems: 'center' }}>
+                    HERO MOTION VIDEO (MP4 / YOUTUBE / VIMEO)
+                    <InfoHint
+                      title="Optional Motion Reel Video"
+                      summary="Plays automatically in the top Portfolio showcase slideshow when present."
+                      howToUse="Upload a short MP4/WebM reel or paste a YouTube/Vimeo link."
+                    />
+                  </label>
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <input value={draft.videoUrl || ''} onChange={(e) => update('videoUrl', e.target.value)} style={cmsStyles.input} />
                     <CloudinaryUploadButton
@@ -623,7 +638,14 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
               </div>
 
               <div>
-                <label style={cmsStyles.label}>3D MODEL (.GLB / .GLTF)</label>
+                <label style={{ ...cmsStyles.label, display: 'flex', alignItems: 'center' }}>
+                  INTERACTIVE 3D MODEL (.GLB / .GLTF)
+                  <InfoHint
+                    title="Interactive 3D Architectural Model"
+                    summary="Lets visitors orbit, zoom, and inspect your building model directly on the project page."
+                    howToUse="Export a .glb file from SketchUp/Rhino/Blender and click 'UPLOAD 3D MODEL'."
+                  />
+                </label>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input value={draft.model3dUrl || ''} onChange={(e) => update('model3dUrl', e.target.value)} placeholder="/models/project.glb" style={cmsStyles.input} />
                   <CloudinaryUploadButton
@@ -1419,7 +1441,7 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                   }}
                   style={{ ...cmsStyles.btnSecondary, color: '#c62828', borderColor: '#ef9a9a' }}
                 >
-                  DELETE PROJECT &amp; CLOUD MEDIA
+                  DELETE PROJECT &amp; HOSTED MEDIA
                 </button>
               )}
             </div>

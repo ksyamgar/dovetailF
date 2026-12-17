@@ -10,6 +10,7 @@ import {
 } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
 import { confirmAction } from '@/lib/ui/confirm';
+import InfoHint from './InfoHint';
 
 interface Props {
   projects: Project[];
@@ -140,12 +141,12 @@ export default function DashboardTab({
     audits.push({
       id: 'audit-cloudinary',
       severity: localProjects.length > 0 ? 'high' : 'ok',
-      title: `${localProjects.length} projects & ${cloudStatus?.localDiskFilesCount ?? 0} local files in /public/projects`,
+      title: `${localProjects.length} projects & ${cloudStatus?.localDiskFilesCount ?? 0} temporary local image files remaining`,
       detail:
         localProjects.length > 0
-          ? 'Migrate all local assets into structured Cloudinary folders, link URLs in Supabase, and clean local disk files.'
-          : 'All projects are already on Cloudinary CDN. You can optionally clean the remaining local files.',
-      actionLabel: migrating ? 'MIGRATING...' : 'MIGRATE & CLEAN LOCAL',
+          ? 'Move all local photos into fast web hosting, update project links automatically, and clean up temporary local files.'
+          : 'All project photos are already served from fast web hosting. You can optionally clear remaining temporary local files.',
+      actionLabel: migrating ? 'MOVING FILES...' : 'OPTIMIZE & CLEAN LOCAL',
       onAction: () => onMigrateCloudinary(true),
     });
   }
@@ -155,9 +156,9 @@ export default function DashboardTab({
     audits.push({
       id: 'audit-seo',
       severity: 'med',
-      title: `${missingSeoProjects.length} projects missing custom SEO meta descriptions`,
+      title: `${missingSeoProjects.length} projects missing custom Google Search descriptions`,
       detail: bulkSeoMsg || `First affected: ${missingSeoProjects[0].name}`,
-      actionLabel: bulkSeoBusy ? 'GENERATING ALL...' : '✨ AUTO-SEO ALL REMAINING',
+      actionLabel: bulkSeoBusy ? 'WRITING ALL...' : '✨ AUTO-WRITE ALL REMAINING',
       onAction: handleBulkAutoSeo,
       secondaryActionLabel: 'EDIT FIRST',
       onSecondaryAction: () => onEditProject(missingSeoProjects[0]),
@@ -169,7 +170,7 @@ export default function DashboardTab({
       id: 'audit-inq',
       severity: 'high',
       title: `${unreadInquiries} unread client inquiries awaiting response`,
-      detail: 'Review incoming briefs in Messages & Inquiries.',
+      detail: 'Review incoming briefs and reply directly inside Messages & Inquiries.',
       actionLabel: 'OPEN INBOX',
       onAction: () => onNavigateTab('inquiries'),
     });
@@ -179,8 +180,8 @@ export default function DashboardTab({
     audits.push({
       id: 'audit-site-seo',
       severity: 'med',
-      title: 'Global fallback SEO description is empty',
-      detail: 'Set default OpenGraph title & description in Settings.',
+      title: 'Default Google Search description for the studio is empty',
+      detail: 'Add a default share title & description in Settings.',
       actionLabel: 'OPEN SETTINGS',
       onAction: () => onNavigateTab('settings'),
     });
@@ -190,8 +191,8 @@ export default function DashboardTab({
     audits.push({
       id: 'audit-ok',
       severity: 'ok',
-      title: 'All core SEO, Cloudinary CDN, and inquiry checks look healthy',
-      detail: 'Your site metadata, Cloudinary links, and inbox are up to date.',
+      title: 'Search previews, fast image hosting, and client inbox all look healthy',
+      detail: 'Your site descriptions, hosted images, and client messages are up to date.',
     });
   }
 
@@ -213,7 +214,7 @@ export default function DashboardTab({
           ['PUBLISHED PROJECTS', `${publishedProjects} / ${projects.length}`],
           ['JOURNAL POSTS', `${blogPosts.length}`],
           ['UNREAD INQUIRIES', `${unreadInquiries}`],
-          ['CLOUDINARY ASSETS', `${cloudStatus?.cloudinaryAssetCount ?? mediaCount}`],
+          ['HOSTED MEDIA FILES', `${cloudStatus?.cloudinaryAssetCount ?? mediaCount}`],
         ].map(([label, val]) => (
           <div key={label} style={{ ...cmsStyles.card, padding: '18px' }}>
             <div style={{ ...cmsStyles.label, marginBottom: '6px' }}>{label}</div>
@@ -226,60 +227,96 @@ export default function DashboardTab({
       <div style={cmsStyles.card}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
           <div>
-            <h3 style={cmsStyles.sectionTitle}>SEO &amp; Organic Viewer Reach</h3>
+            <h3 style={cmsStyles.sectionTitle}>
+              Search Visibility &amp; Social Reach
+              <InfoHint
+                title="Google Search & Social Previews"
+                summary="Controls how your studio projects appear on Google Search, WhatsApp, and social media, and lets you generate social posts automatically."
+                howToUse="Click 'Open Social & Search Studio' to create Instagram/LinkedIn posts or auto-fill missing Google Search titles and descriptions."
+              />
+            </h3>
             <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-              JSON-LD Schema (ArchitectureFirm + CreativeWork) active ·{' '}
+              Google rich search previews active ·{' '}
               {projects.filter((p) => p.seo?.metaDescription).length}/{projects.length} projects have custom search descriptions.
             </p>
           </div>
           <button type="button" onClick={() => onNavigateTab('social')} style={cmsStyles.btnPrimary}>
-            OPEN SOCIAL &amp; SEO STUDIO →
+            OPEN SOCIAL &amp; SEARCH STUDIO →
           </button>
         </div>
       </div>
 
-      {/* Free Plan Storage Quota Strip */}
+      {/* Storage, Database & AI Limits */}
       <div style={cmsStyles.card}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
           <div>
-            <h3 style={cmsStyles.sectionTitle}>Free Plan Storage &amp; Quota Limits</h3>
+            <h3 style={cmsStyles.sectionTitle}>
+              Website Capacity &amp; Monthly Usage Limits
+              <InfoHint
+                title="Your Website's Free Capacity"
+                summary="Shows how much space your website uses for project photos/PDFs, text & visitor records, and daily AI writing runs."
+                howToUse="Hover over the '?' icon on each box below for details. Delete unused duplicates in Storage & Media if Photos & Files nears 80%."
+              />
+            </h3>
             <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-              Live usage across Cloudinary (25 Credits / 25 GB Free) and Supabase (500 MB DB Free).
+              Live usage for your studio&apos;s photo/PDF hosting, portfolio database, and daily AI writing assistant.
             </p>
           </div>
           <button type="button" onClick={() => onNavigateTab('storage')} style={cmsStyles.btnSecondary}>
-            OPEN MEDIA LIBRARY &amp; QUOTAS →
+            MANAGE MEDIA &amp; STORAGE →
           </button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
           <div style={{ padding: '14px', background: '#faf9f6', border: '1px solid var(--line)' }}>
-            <div style={{ ...cmsStyles.label, marginBottom: '4px' }}>CLOUDINARY FREE TIER</div>
+            <div style={{ ...cmsStyles.label, marginBottom: '4px', display: 'flex', alignItems: 'center' }}>
+              PHOTOS, VIDEOS &amp; PDF HOSTING
+              <InfoHint
+                title="Media Storage & Monthly Delivery"
+                summary="Stores every project photo, drawing, video, 3D model, and downloadable PDF so pages load fast worldwide. Free allowance resets monthly (25 Credits ≈ 25 GB)."
+                howToUse="Images auto-compress to WebP on upload. Remove duplicate or unused images in Storage & Media to save space and monthly credits."
+              />
+            </div>
             <div style={{ fontFamily: 'var(--serif)', fontSize: '22px' }}>
-              {quota ? `${quota.cldCredits.toFixed(2)} / ${quota.cldCreditsLimit} Credits` : 'Loading...'}
+              {quota ? `${quota.cldCredits.toFixed(2)} / ${quota.cldCreditsLimit} Monthly Units` : 'Loading...'}
             </div>
             <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--muted)', marginTop: '4px' }}>
-              Storage Used: {cldMb} MB / 25,600 MB (25 GB)
+              Files Used: {cldMb} MB / 25,600 MB (25 GB Free Limit)
             </div>
           </div>
 
           <div style={{ padding: '14px', background: '#faf9f6', border: '1px solid var(--line)' }}>
-            <div style={{ ...cmsStyles.label, marginBottom: '4px' }}>SUPABASE FREE TIER</div>
+            <div style={{ ...cmsStyles.label, marginBottom: '4px', display: 'flex', alignItems: 'center' }}>
+              PORTFOLIO RECORDS &amp; VISITOR LOGS
+              <InfoHint
+                title="Website Database Storage"
+                summary="Stores all project writeups, journal essays, settings, visitor page counts, and client inquiry messages (500 MB Free Limit)."
+                howToUse="Text records use very little space. You can archive old inquiries or export a full JSON backup anytime from Settings."
+              />
+            </div>
             <div style={{ fontFamily: 'var(--serif)', fontSize: '22px' }}>
-              {quota ? `${supaMb} / 500 MB DB` : 'Loading...'}
+              {quota ? `${supaMb} / 500 MB Used` : 'Loading...'}
             </div>
             <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--muted)', marginTop: '4px' }}>
-              500 MB DB · 1 GB File Storage · 5 GB Egress/mo
+              500 MB Records Limit · 1 GB Backup · 5 GB Monthly Traffic
             </div>
           </div>
 
           <div style={{ padding: '14px', background: '#faf9f6', border: '1px solid var(--line)' }}>
-            <div style={{ ...cmsStyles.label, marginBottom: '4px' }}>OPENROUTER AI FREE TIER</div>
+            <div style={{ ...cmsStyles.label, marginBottom: '4px', display: 'flex', alignItems: 'center' }}>
+              AI WRITING &amp; SEO ASSISTANT
+              <InfoHint
+                title="Daily AI Writing Allowance"
+                summary="Writes draft client replies, social media captions, and Google Search summaries only when you click generate (Free tier: 50 runs/day)."
+                howToUse="Previously generated results are saved automatically, so viewing or copying them again uses 0 runs from your daily limit."
+                align="right"
+              />
+            </div>
             <div style={{ fontFamily: 'var(--serif)', fontSize: '22px' }}>
-              {quota ? `${quota.aiTodayRequests} / ${quota.aiDailyLimit} req today` : 'Loading...'}
+              {quota ? `${quota.aiTodayRequests} / ${quota.aiDailyLimit} runs today` : 'Loading...'}
             </div>
             <div style={{ fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--muted)', marginTop: '4px' }}>
-              {quota ? `${quota.aiRpmLimit} req/min · ${quota.aiCachedCount} cached (${quota.aiTotalTokens.toLocaleString()} tokens)` : '50 req/day · 20 req/min'}
+              Max {quota ? `${quota.aiRpmLimit}/min` : '20/min'} · {quota ? `${quota.aiCachedCount} saved drafts (${quota.aiTotalTokens.toLocaleString()} words processed)` : 'Resets every 24h'}
             </div>
           </div>
         </div>
@@ -303,7 +340,7 @@ export default function DashboardTab({
             </div>
           ) : (
             <div style={{ padding: '40px 0', fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--muted)' }}>
-              Traffic data will populate as visitors browse the live site (requires `page_views` table in Supabase).
+              Traffic data will populate automatically as visitors browse your live website.
             </div>
           )}
         </div>
@@ -328,19 +365,26 @@ export default function DashboardTab({
         </div>
       </div>
 
-      {/* Cloud Sync & Cloudinary Asset Migration (Collapsible) */}
+      {/* Database Sync & Media Hosting Maintenance (Collapsible) */}
       <div style={cmsStyles.card}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
           <div>
-            <h3 style={cmsStyles.sectionTitle}>Cloud Database &amp; Cloudinary Asset Pipeline</h3>
+            <h3 style={cmsStyles.sectionTitle}>
+              Database Sync &amp; Local Media Maintenance
+              <InfoHint
+                title="Maintenance & Initial Setup Tools"
+                summary="Used only if new project folders were added directly to the codebase or you want to restore default sample projects."
+                howToUse="Normal edits and photo uploads in Projects save automatically—you do not need these buttons for daily publishing."
+              />
+            </h3>
             <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-              Supabase: {supabaseConnected ? 'CONNECTED' : 'NOT CONNECTED'} · Cloudinary:{' '}
-              {cloudStatus?.cloudinaryConfigured ? 'CONFIGURED' : 'CHECK .env.local'} · Local Disk Files:{' '}
-              {cloudStatus?.localDiskFilesCount ?? '—'} · Cloudinary Refs: {cloudStatus?.cloudinaryAssetCount ?? '—'}
+              Live Database: {supabaseConnected ? 'CONNECTED' : 'NOT CONNECTED'} · Fast Media Hosting:{' '}
+              {cloudStatus?.cloudinaryConfigured ? 'READY' : 'NEEDS SETUP'} · Unmigrated Local Files:{' '}
+              {cloudStatus?.localDiskFilesCount ?? '—'} · Hosted Files: {cloudStatus?.cloudinaryAssetCount ?? '—'}
             </p>
           </div>
           <button type="button" onClick={() => setShowPipeline((v) => !v)} style={cmsStyles.btnSecondary}>
-            {showPipeline ? 'HIDE PIPELINE TOOLS ▲' : 'OPEN PIPELINE TOOLS ▼'}
+            {showPipeline ? 'HIDE MAINTENANCE TOOLS ▲' : 'OPEN MAINTENANCE TOOLS ▼'}
           </button>
         </div>
 
@@ -348,19 +392,19 @@ export default function DashboardTab({
           <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid var(--line)' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
               <button type="button" onClick={onSeedDatabase} style={cmsStyles.btnSecondary}>
-                SYNC / SEED PROJECTS TO SUPABASE
+                SYNC SAMPLE PROJECTS TO LIVE DATABASE
               </button>
               <button type="button" disabled={migrating} onClick={() => onMigrateCloudinary(false)} style={cmsStyles.btnSecondary}>
-                {migrating ? 'UPLOADING...' : 'UPLOAD TO CLOUDINARY & LINK DB (KEEP LOCAL)'}
+                {migrating ? 'UPLOADING...' : 'UPLOAD LOCAL IMAGES TO WEB HOSTING (KEEP LOCAL)'}
               </button>
               <button
                 type="button"
                 disabled={migrating}
                 onClick={async () => {
                   const confirmed = await confirmAction({
-                    title: 'Migrate & Clean Local Folder',
-                    message: 'Upload all local /public/projects files to Cloudinary, link them in Supabase, and delete the migrated local files to keep the repo clean?',
-                    confirmLabel: 'MIGRATE & CLEAN',
+                    title: 'Move & Clean Local Files',
+                    message: 'Upload all remaining local /public/projects files to web hosting, update project links, and delete the temporary local copies?',
+                    confirmLabel: 'MOVE & CLEAN',
                     tone: 'warn',
                   });
                   if (confirmed) {
@@ -369,7 +413,7 @@ export default function DashboardTab({
                 }}
                 style={cmsStyles.btnPrimary}
               >
-                {migrating ? 'MIGRATING & CLEANING...' : 'MIGRATE TO CLOUDINARY, LINK DB & CLEAN LOCAL FOLDER'}
+                {migrating ? 'MOVING & CLEANING...' : 'MOVE TO WEB HOSTING & CLEAN LOCAL FOLDER'}
               </button>
             </div>
 
@@ -384,8 +428,15 @@ export default function DashboardTab({
 
       {/* Website Health & Improvement Analyzer */}
       <div style={cmsStyles.card}>
-        <h3 style={cmsStyles.sectionTitle}>Site Health &amp; Improvement Recommendations</h3>
-        <p style={cmsStyles.sectionSub}>Actionable SEO, media CDN, and content completeness audit.</p>
+        <h3 style={cmsStyles.sectionTitle}>
+          Site Health &amp; Improvement Checklist
+          <InfoHint
+            title="Automatic Website Audit"
+            summary="Checks for missing Google Search descriptions, unread client messages, and unhosted files."
+            howToUse="Red items need attention first, orange items improve search visibility, and green means everything looks healthy."
+          />
+        </h3>
+        <p style={cmsStyles.sectionSub}>Prioritized checklist to improve search visibility, loading speed, and client responses.</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {audits.map((a) => (

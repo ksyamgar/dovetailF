@@ -3,6 +3,7 @@
 import React from 'react';
 import { VisualizationSettings } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
+import InfoHint from './InfoHint';
 
 interface Props {
   viz: VisualizationSettings;
@@ -20,7 +21,14 @@ export default function VisualizationTab({ viz, onChange, onSave, onReset }: Pro
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '20px' }}>
       {/* 3D Map & Terrain */}
       <div style={cmsStyles.card}>
-        <h3 style={cmsStyles.sectionTitle}>3D Map & Terrain</h3>
+        <h3 style={cmsStyles.sectionTitle}>
+          3D Map &amp; Terrain
+          <InfoHint
+            title="Homepage 3D Topographic Map"
+            summary="Controls how the interactive 3D Himalayan map looks, how steep mountains appear, and the default camera angle."
+            howToUse="Adjust sliders or map style, then click 'SAVE VISUALIZATION' to update the homepage immediately."
+          />
+        </h3>
         <p style={cmsStyles.sectionSub}>Configure MapLibre terrain, contour lines, and camera behavior.</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -117,7 +125,15 @@ export default function VisualizationTab({ viz, onChange, onSave, onReset }: Pro
 
       {/* Typography, Motion & Theme */}
       <div style={cmsStyles.card}>
-        <h3 style={cmsStyles.sectionTitle}>Typography, Motion & Theme</h3>
+        <h3 style={cmsStyles.sectionTitle}>
+          Typography, Motion &amp; Theme
+          <InfoHint
+            title="Global Website Colors, Fonts & Speed"
+            summary="Sets your studio's display typography, background paper tone, accent color, and animation pacing."
+            howToUse="Pick presets or colors below and click 'SAVE VISUALIZATION'. Use 'RESET DEFAULTS' to restore original styling."
+            align="right"
+          />
+        </h3>
         <p style={cmsStyles.sectionSub}>Global visual tokens and page transition presets.</p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>

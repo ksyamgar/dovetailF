@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { InquirySubmission } from '@/types/project';
 import { cmsStyles } from './AdminStyles';
+import InfoHint from './InfoHint';
 
 interface Props {
   inquiries: InquirySubmission[];
@@ -129,9 +130,16 @@ export default function InquiriesTab({ inquiries, onUpdate, onNotify }: Props) {
     <div style={cmsStyles.card}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '20px' }}>
         <div>
-          <h3 style={cmsStyles.sectionTitle}>Messages &amp; Client Inquiries</h3>
+          <h3 style={cmsStyles.sectionTitle}>
+            Messages &amp; Client Inquiries
+            <InfoHint
+              title="Client Inbox & AI Reply Assistant"
+              summary="Displays all project and contact inquiries submitted from your website. Reply directly by email or let the AI assistant draft a response."
+              howToUse="Choose a reply tone and click '✨ SUGGEST AI REPLY' to draft an answer, review/edit the text, then click 'SEND EMAIL NOW ↗'."
+            />
+          </h3>
           <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-            AI reply suggestions run ONLY when clicked and are cached in Supabase to save tokens.
+            AI reply drafts run ONLY when clicked and saved drafts are reused automatically to preserve your daily AI limit.
           </p>
         </div>
 

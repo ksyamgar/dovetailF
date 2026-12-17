@@ -6,6 +6,7 @@ import { cmsStyles } from './AdminStyles';
 import CloudinaryUploadButton from './CloudinaryUploadButton';
 import { notify } from '@/lib/ui/notify';
 import { confirmAction } from '@/lib/ui/confirm';
+import InfoHint from './InfoHint';
 
 interface MediaAssetRow {
   id: string;
@@ -366,7 +367,7 @@ export default function StorageAndMediaTab({ onNotify }: { onNotify: (msg: strin
     return (
       <div style={cmsStyles.card}>
         <p style={{ fontFamily: 'var(--mono)', fontSize: '11px', color: 'var(--muted)' }}>
-          Fetching Cloudinary &amp; Supabase Free Plan storage metrics...
+          Loading website media storage &amp; database usage metrics...
         </p>
       </div>
     );
@@ -383,14 +384,21 @@ export default function StorageAndMediaTab({ onNotify }: { onNotify: (msg: strin
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* Free Plan Storage Quotas */}
+      {/* Storage & Database Quotas */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '20px' }}>
         <div style={cmsStyles.card}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
             <div>
-              <h3 style={cmsStyles.sectionTitle}>Cloudinary Free Plan Quota</h3>
+              <h3 style={cmsStyles.sectionTitle}>
+                Media Hosting &amp; Monthly Bandwidth
+                <InfoHint
+                  title="Photos, Videos & PDF Storage"
+                  summary="Measures disk space used by uploaded photos, drawings, videos, and PDFs plus monthly visitor delivery traffic (25 Credits ≈ 25 GB Free Limit)."
+                  howToUse="Click 'CLEAN DUPLICATES' or delete unused large files in the library below if usage approaches 80%. Monthly delivery resets every 30 days."
+                />
+              </h3>
               <p style={{ ...cmsStyles.sectionSub, marginBottom: '12px' }}>
-                Plan: {cld?.plan || 'Free'} · 25 Monthly Credits (~25 GB Storage or Bandwidth)
+                Plan: {cld?.plan || 'Free'} · 25 Monthly Units (~25 GB Storage or Visitor Traffic)
               </p>
             </div>
             <button type="button" onClick={loadUsage} style={cmsStyles.btnSecondary}>REFRESH</button>
@@ -398,35 +406,43 @@ export default function StorageAndMediaTab({ onNotify }: { onNotify: (msg: strin
 
           <ProgressBar
             pct={cldCreditsPct}
-            label="MONTHLY CREDITS USED"
-            sub={`${cld?.creditsUsed?.toFixed(2) || 0} / ${cld?.creditsLimit || 25} Credits`}
+            label="MONTHLY ALLOWANCE USED"
+            sub={`${cld?.creditsUsed?.toFixed(2) || 0} / ${cld?.creditsLimit || 25} Units`}
           />
           <ProgressBar
             pct={cldStoragePct}
-            label="CLOUD MEDIA STORAGE"
+            label="UPLOADED MEDIA STORAGE"
             sub={`${formatBytes(cldStorageBytes)} / 25 GB`}
           />
           <ProgressBar
             pct={cldBwPct}
-            label="MONTHLY BANDWIDTH"
+            label="MONTHLY VISITOR DELIVERY"
             sub={`${formatBytes(cld?.bandwidthBytes || 0)} / 25 GB`}
           />
 
           <div style={{ fontFamily: 'var(--mono)', fontSize: '10.5px', color: 'var(--muted)', borderTop: '1px solid var(--line)', paddingTop: '10px' }}>
-            Total Objects: {cld?.objectsCount || cld?.trackedObjects || 0} · Tracked DB Media: {formatBytes(cld?.trackedBytes || 0)}
+            Total Hosted Files: {cld?.objectsCount || cld?.trackedObjects || 0} · Indexed Media: {formatBytes(cld?.trackedBytes || 0)}
             {cld?.error ? ` · Note: ${cld.error}` : ''}
           </div>
         </div>
 
         <div style={cmsStyles.card}>
-          <h3 style={cmsStyles.sectionTitle}>Supabase Free Plan Quota</h3>
+          <h3 style={cmsStyles.sectionTitle}>
+            Website Database &amp; Records Limit
+            <InfoHint
+              title="Text, Portfolio & Analytics Storage"
+              summary="Measures how much database space is used by your projects, journal essays, visitor counts, and client messages (500 MB Free Limit)."
+              howToUse="Text records use very little space. Use 'Export JSON Backup' in Settings before making major bulk changes."
+              align="right"
+            />
+          </h3>
           <p style={cmsStyles.sectionSub}>
-            {supa?.plan || 'Free (500 MB DB · 1 GB Storage · 5 GB Egress)'}
+            Free Plan · 500 MB Database Records · 1 GB File Backup · 5 GB Monthly Traffic
           </p>
 
           <ProgressBar
             pct={supaDbPct}
-            label="ESTIMATED POSTGRES + POSTGIS DATABASE"
+            label="PORTFOLIO, JOURNAL, INQUIRIES & ANALYTICS SIZE"
             sub={`${formatBytes(supa?.estimatedDbBytes || 0)} / 500 MB`}
           />
 
@@ -437,7 +453,7 @@ export default function StorageAndMediaTab({ onNotify }: { onNotify: (msg: strin
               ['INQUIRIES', supa?.tables.inquiries ?? 0],
               ['PAGE VIEWS', supa?.tables.pageViews ?? 0],
               ['MEDIA INDEX', supa?.tables.mediaAssets ?? 0],
-              ['SITE CONFIG', supa?.tables.siteConfig ?? 0],
+              ['SITE SETTINGS', supa?.tables.siteConfig ?? 0],
             ].map(([lbl, count]) => (
               <div key={String(lbl)} style={{ padding: '10px', background: '#faf9f6', border: '1px solid var(--line)' }}>
                 <div style={{ fontFamily: 'var(--mono)', fontSize: '9px', color: 'var(--muted)' }}>{lbl}</div>
@@ -448,13 +464,20 @@ export default function StorageAndMediaTab({ onNotify }: { onNotify: (msg: strin
         </div>
       </div>
 
-      {/* Cloudinary Media Library */}
+      {/* Media & Plate Library */}
       <div style={cmsStyles.card}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
           <div>
-            <h3 style={cmsStyles.sectionTitle}>Cloudinary Media Library ({filteredAssets.length} / {assets.length} files)</h3>
+            <h3 style={cmsStyles.sectionTitle}>
+              Studio Media &amp; Plate Library ({filteredAssets.length} / {assets.length} files)
+              <InfoHint
+                title="Managing Photos, Drawings & PDFs"
+                summary="Every photo, render, architectural drawing, video, and PDF uploaded across your website appears here."
+                howToUse="Click any caption to rename (auto-saves when you click outside), filter duplicates, or use DEL to remove unused files and free up hosting space."
+              />
+            </h3>
             <p style={{ ...cmsStyles.sectionSub, marginBottom: 0 }}>
-              Edit plate categories &amp; captions, sort columns, detect duplicates, and delete unused assets to save Cloudinary credits.
+              Edit plate categories &amp; captions, sort columns, detect duplicates, and delete unused files to save space.
             </p>
           </div>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
