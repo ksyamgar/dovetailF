@@ -78,14 +78,14 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
   const [aiSeoNote, setAiSeoNote] = useState<string | null>(null);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
-  const [pickerTarget, setPickerTarget] = useState<'before' | 'after' | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<'hero' | 'before' | 'after' | null>(null);
   const [pickerScope, setPickerScope] = useState<'project' | 'all'>('project');
   const [pickerFolder, setPickerFolder] = useState<string>('all');
   const [pickerCat, setPickerCat] = useState<string>('all');
   const [pickerSearch, setPickerSearch] = useState<string>('');
   const [dbMediaUrls, setDbMediaUrls] = useState<{ url: string; label: string; folder: string; category: string }[]>([]);
 
-  const openExistingPicker = async (target: 'before' | 'after') => {
+  const openExistingPicker = async (target: 'hero' | 'before' | 'after') => {
     setPickerTarget((prev) => (prev === target ? null : target));
     if (dbMediaUrls.length === 0) {
       try {
@@ -109,6 +109,133 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
         // ignore
       }
     }
+  };
+
+  const renderExistingPicker = () => {
+    if (!pickerTarget) return null;
+    const projectItems = [
+      ...(draft.heroImage ? [{ url: draft.heroImage, label: 'Hero Image', folder: folderSlug, category: 'hero' }] : []),
+      ...(draft.mediaItems || [])
+        .filter((m) => m.url)
+        .map((m, i) => ({
+          url: m.url,
+          label: m.caption || `Plate ${i + 1}`,
+          folder: folderSlug,
+          category: m.category || 'real',
+        })),
+    ];
+
+    const baseList =
+      pickerScope === 'project'
+        ? projectItems
+        : Array.from(new Map([...projectItems, ...dbMediaUrls].map((x) => [x.url, x])).values());
+
+    const folderOptions = Array.from(new Set(dbMediaUrls.map((d) => d.folder))).sort();
+
+    const filteredPicker = baseList.filter((item) => {
+      if (pickerScope === 'all' && pickerFolder !== 'all' && item.folder !== pickerFolder) return false;
+      if (pickerCat !== 'all' && item.category !== pickerCat) return false;
+      if (pickerSearch.trim()) {
+        const q = pickerSearch.toLowerCase();
+        return item.label.toLowerCase().includes(q) || item.folder.toLowerCase().includes(q);
+      }
+      return true;
+    });
+
+    return (
+      <div style={{ padding: '10px', marginTop: '8px', background: '#fff', border: '1px solid var(--line)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+          <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', color: 'var(--muted)' }}>
+            SELECT {pickerTarget.toUpperCase()} IMAGE ({filteredPicker.length})
+          </span>
+          <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => setPickerScope('project')}
+              style={{ ...(pickerScope === 'project' ? cmsStyles.btnPrimary : cmsStyles.btnSecondary), padding: '3px 8px', fontSize: '9px' }}
+            >
+              THIS PROJECT ({projectItems.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setPickerScope('all')}
+              style={{ ...(pickerScope === 'all' ? cmsStyles.btnPrimary : cmsStyles.btnSecondary), padding: '3px 8px', fontSize: '9px' }}
+            >
+              ALL DATABASE ({dbMediaUrls.length})
+            </button>
+            <button type="button" onClick={() => setPickerTarget(null)} style={{ ...cmsStyles.btnSecondary, padding: '3px 8px', fontSize: '9px' }}>
+              CLOSE ×
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+          <input
+            value={pickerSearch}
+            onChange={(e) => setPickerSearch(e.target.value)}
+            placeholder="Search caption or filename..."
+            style={{ ...cmsStyles.input, flex: '1 1 150px', padding: '5px 8px', fontSize: '10px' }}
+          />
+          {pickerScope === 'all' && (
+            <select
+              value={pickerFolder}
+              onChange={(e) => setPickerFolder(e.target.value)}
+              style={{ ...cmsStyles.input, width: '150px', padding: '5px 8px', fontSize: '10px' }}
+            >
+              <option value="all">All Projects</option>
+              {folderOptions.map((f) => (
+                <option key={f} value={f}>{f}</option>
+              ))}
+            </select>
+          )}
+          <select
+            value={pickerCat}
+            onChange={(e) => setPickerCat(e.target.value)}
+            style={{ ...cmsStyles.input, width: '170px', padding: '5px 8px', fontSize: '10px' }}
+          >
+            <option value="all">All Plate Categories</option>
+            {MEDIA_CATEGORIES.map((mc) => (
+              <option key={mc.value} value={mc.value}>{mc.label}</option>
+            ))}
+          </select>
+        </div>
+
+        {filteredPicker.length === 0 ? (
+          <div style={{ padding: '20px', textAlign: 'center', fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--muted)' }}>
+            No images match these filters.
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '6px', maxHeight: '190px', overflowY: 'auto' }}>
+            {filteredPicker.map((item, i) => (
+              <button
+                key={i}
+                type="button"
+                title={`${item.label} (${item.folder})`}
+                onClick={() => {
+                  if (pickerTarget === 'hero') {
+                    update('heroImage', item.url);
+                    notify.success('Hero Image updated from gallery/DB.');
+                  } else {
+                    update('beforeAfter', {
+                      beforeUrl: pickerTarget === 'before' ? item.url : draft.beforeAfter?.beforeUrl || '',
+                      afterUrl: pickerTarget === 'after' ? item.url : draft.beforeAfter?.afterUrl || '',
+                      beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
+                      afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
+                      title: draft.beforeAfter?.title || '',
+                      caption: draft.beforeAfter?.caption || '',
+                    });
+                  }
+                  setPickerTarget(null);
+                }}
+                style={{ padding: 0, border: '1px solid var(--line)', background: '#faf9f6', cursor: 'pointer', aspectRatio: '1 / 1', overflow: 'hidden' }}
+              >
+                <img src={item.url} alt={item.label} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   const reorderMediaItems = (fromIdx: number, toIdx: number) => {
@@ -420,7 +547,14 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
             <>
               <div>
                 <label style={cmsStyles.label}>HERO IMAGE (CLOUDINARY)</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  {draft.heroImage && (
+                    <img
+                      src={draft.heroImage}
+                      alt="Hero preview"
+                      style={{ width: '56px', height: '38px', objectFit: 'cover', border: '1px solid var(--line)', flexShrink: 0, background: '#eae8e1' }}
+                    />
+                  )}
                   <input value={draft.heroImage} onChange={(e) => update('heroImage', e.target.value)} style={cmsStyles.input} />
                   <CloudinaryUploadButton
                     label="UPLOAD HERO"
@@ -429,11 +563,18 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                     resourceType="image"
                     onUploaded={(url) => update('heroImage', url)}
                   />
+                  <button
+                    type="button"
+                    onClick={() => openExistingPicker('hero')}
+                    style={{ ...cmsStyles.btnSecondary, whiteSpace: 'nowrap' }}
+                  >
+                    PICK DB
+                  </button>
                   {draft.heroImage && (
                     <button
                       type="button"
                       onClick={async () => {
-                        await deleteCloudUrlIfPresent(draft.heroImage);
+                        await deleteCloudUrlIfPresent(draft.heroImage, 'Hero Image');
                         update('heroImage', '');
                       }}
                       style={{ ...cmsStyles.btnSecondary, color: '#c62828' }}
@@ -442,6 +583,7 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                     </button>
                   )}
                 </div>
+                {pickerTarget === 'hero' && renderExistingPicker()}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
@@ -661,126 +803,7 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                   </div>
                 </div>
 
-                {pickerTarget && (() => {
-                  const projectItems = [
-                    ...(draft.heroImage ? [{ url: draft.heroImage, label: 'Hero Image', folder: folderSlug, category: 'hero' }] : []),
-                    ...(draft.mediaItems || [])
-                      .filter((m) => m.url)
-                      .map((m, i) => ({
-                        url: m.url,
-                        label: m.caption || `Plate ${i + 1}`,
-                        folder: folderSlug,
-                        category: m.category || 'real',
-                      })),
-                  ];
-
-                  const baseList = pickerScope === 'project'
-                    ? projectItems
-                    : Array.from(new Map([...projectItems, ...dbMediaUrls].map((x) => [x.url, x])).values());
-
-                  const folderOptions = Array.from(new Set(dbMediaUrls.map((d) => d.folder))).sort();
-
-                  const filteredPicker = baseList.filter((item) => {
-                    if (pickerScope === 'all' && pickerFolder !== 'all' && item.folder !== pickerFolder) return false;
-                    if (pickerCat !== 'all' && item.category !== pickerCat) return false;
-                    if (pickerSearch.trim()) {
-                      const q = pickerSearch.toLowerCase();
-                      return item.label.toLowerCase().includes(q) || item.folder.toLowerCase().includes(q);
-                    }
-                    return true;
-                  });
-
-                  return (
-                    <div style={{ padding: '10px', background: '#fff', border: '1px solid var(--line)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
-                        <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', color: 'var(--muted)' }}>
-                          SELECT {pickerTarget.toUpperCase()} IMAGE ({filteredPicker.length})
-                        </span>
-                        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-                          <button
-                            type="button"
-                            onClick={() => setPickerScope('project')}
-                            style={{ ...(pickerScope === 'project' ? cmsStyles.btnPrimary : cmsStyles.btnSecondary), padding: '3px 8px', fontSize: '9px' }}
-                          >
-                            THIS PROJECT ({projectItems.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPickerScope('all')}
-                            style={{ ...(pickerScope === 'all' ? cmsStyles.btnPrimary : cmsStyles.btnSecondary), padding: '3px 8px', fontSize: '9px' }}
-                          >
-                            ALL DATABASE ({dbMediaUrls.length})
-                          </button>
-                          <button type="button" onClick={() => setPickerTarget(null)} style={{ ...cmsStyles.btnSecondary, padding: '3px 8px', fontSize: '9px' }}>
-                            CLOSE ×
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Drill-down Filters */}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
-                        <input
-                          value={pickerSearch}
-                          onChange={(e) => setPickerSearch(e.target.value)}
-                          placeholder="Search caption or filename..."
-                          style={{ ...cmsStyles.input, flex: '1 1 150px', padding: '5px 8px', fontSize: '10px' }}
-                        />
-                        {pickerScope === 'all' && (
-                          <select
-                            value={pickerFolder}
-                            onChange={(e) => setPickerFolder(e.target.value)}
-                            style={{ ...cmsStyles.input, width: '150px', padding: '5px 8px', fontSize: '10px' }}
-                          >
-                            <option value="all">All Projects</option>
-                            {folderOptions.map((f) => (
-                              <option key={f} value={f}>{f}</option>
-                            ))}
-                          </select>
-                        )}
-                        <select
-                          value={pickerCat}
-                          onChange={(e) => setPickerCat(e.target.value)}
-                          style={{ ...cmsStyles.input, width: '170px', padding: '5px 8px', fontSize: '10px' }}
-                        >
-                          <option value="all">All Plate Categories</option>
-                          {MEDIA_CATEGORIES.map((mc) => (
-                            <option key={mc.value} value={mc.value}>{mc.label}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      {filteredPicker.length === 0 ? (
-                        <div style={{ padding: '20px', textAlign: 'center', fontFamily: 'var(--mono)', fontSize: '10px', color: 'var(--muted)' }}>
-                          No images match these filters.
-                        </div>
-                      ) : (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '6px', maxHeight: '190px', overflowY: 'auto' }}>
-                          {filteredPicker.map((item, i) => (
-                            <button
-                              key={i}
-                              type="button"
-                              title={`${item.label} (${item.folder})`}
-                              onClick={() => {
-                                update('beforeAfter', {
-                                  beforeUrl: pickerTarget === 'before' ? item.url : draft.beforeAfter?.beforeUrl || '',
-                                  afterUrl: pickerTarget === 'after' ? item.url : draft.beforeAfter?.afterUrl || '',
-                                  beforeLabel: draft.beforeAfter?.beforeLabel || 'BEFORE',
-                                  afterLabel: draft.beforeAfter?.afterLabel || 'AFTER',
-                                  title: draft.beforeAfter?.title || '',
-                                  caption: draft.beforeAfter?.caption || '',
-                                });
-                                setPickerTarget(null);
-                              }}
-                              style={{ padding: 0, border: '1px solid var(--line)', background: '#faf9f6', cursor: 'pointer', aspectRatio: '1 / 1', overflow: 'hidden' }}
-                            >
-                              <img src={item.url} alt={item.label} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                {(pickerTarget === 'before' || pickerTarget === 'after') && renderExistingPicker()}
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '10px' }}>
                   <input

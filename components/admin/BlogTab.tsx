@@ -43,6 +43,29 @@ async function deleteCloudUrlIfPresent(url?: string) {
 
 export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
   const [editing, setEditing] = useState<BlogPost | null>(null);
+  const [showCoverPicker, setShowCoverPicker] = useState(false);
+  const [dbMedia, setDbMedia] = useState<{ url: string; label: string }[]>([]);
+
+  const toggleCoverPicker = async () => {
+    setShowCoverPicker((v) => !v);
+    if (dbMedia.length === 0) {
+      try {
+        const res = await fetch('/api/storage/usage');
+        if (res.ok) {
+          const json = await res.json();
+          const list = (json.mediaAssets || [])
+            .filter((m: { resource_type?: string; format?: string }) => m.resource_type === 'image' && m.format !== 'pdf')
+            .map((m: { secure_url: string; public_id: string; caption?: string }) => ({
+              url: m.secure_url,
+              label: m.caption || m.public_id.split('/').pop() || 'image',
+            }));
+          setDbMedia(list);
+        }
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   const openNew = () => {
     setEditing({
@@ -208,7 +231,14 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
 
             <div>
               <label style={cmsStyles.label}>COVER IMAGE (CLOUDINARY)</label>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                {editing.coverImage && (
+                  <img
+                    src={editing.coverImage}
+                    alt="Cover preview"
+                    style={{ width: '56px', height: '38px', objectFit: 'cover', border: '1px solid var(--line)', flexShrink: 0, background: '#eae8e1' }}
+                  />
+                )}
                 <input value={editing.coverImage} onChange={(e) => setEditing({ ...editing, coverImage: e.target.value })} style={cmsStyles.input} />
                 <CloudinaryUploadButton
                   label="UPLOAD IMAGE"
@@ -217,6 +247,9 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
                   resourceType="image"
                   onUploaded={(url) => setEditing({ ...editing, coverImage: url })}
                 />
+                <button type="button" onClick={toggleCoverPicker} style={{ ...cmsStyles.btnSecondary, whiteSpace: 'nowrap' }}>
+                  PICK DB
+                </button>
                 {editing.coverImage && (
                   <button
                     type="button"
@@ -230,6 +263,35 @@ export default function BlogTab({ posts, onSavePost, onDeletePost }: Props) {
                   </button>
                 )}
               </div>
+              {showCoverPicker && (
+                <div style={{ marginTop: '8px', padding: '10px', background: '#faf9f6', border: '1px solid var(--line)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <span style={{ fontFamily: 'var(--mono)', fontSize: '9.5px', color: 'var(--muted)' }}>
+                      PICK COVER FROM CLOUDINARY DB ({dbMedia.length})
+                    </span>
+                    <button type="button" onClick={() => setShowCoverPicker(false)} style={{ ...cmsStyles.btnSecondary, padding: '3px 8px', fontSize: '9px' }}>
+                      CLOSE ×
+                    </button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
+                    {dbMedia.map((item, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        title={item.label}
+                        onClick={() => {
+                          setEditing({ ...editing, coverImage: item.url });
+                          setShowCoverPicker(false);
+                          notify.success('Blog cover image selected from DB.');
+                        }}
+                        style={{ padding: 0, border: '1px solid var(--line)', background: '#fff', cursor: 'pointer', aspectRatio: '1 / 1', overflow: 'hidden' }}
+                      >
+                        <img src={item.url} alt={item.label} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>

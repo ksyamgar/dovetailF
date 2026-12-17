@@ -99,6 +99,81 @@ export function isItemVisible(status?: string, scheduledAt?: string): boolean {
   return false;
 }
 
+async function isImageReachable(url: string): Promise<boolean> {
+  if (!url) return false;
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return false;
+  try {
+    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(2500) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function resolveStaleBlogCovers(posts: BlogPost[]): Promise<BlogPost[]> {
+  if (!hasSupabaseAdmin || !supabaseAdmin) return posts;
+  const needsRepair = posts.filter(
+    (p) => !p.coverImage || p.coverImage.startsWith('/projects/')
+  );
+  if (needsRepair.length === 0) return posts;
+
+  const localCovers = needsRepair
+    .map((p) => p.coverImage)
+    .filter((c) => Boolean(c && c.startsWith('/projects/')));
+
+  const { data: assets } = localCovers.length
+    ? await supabaseAdmin
+        .from('media_assets')
+        .select('original_path, secure_url')
+        .in('original_path', localCovers)
+    : { data: [] };
+
+  const urlMap = new Map<string, string>();
+  for (const a of assets || []) {
+    const candidate = String(a.secure_url);
+    if (await isImageReachable(candidate)) {
+      urlMap.set(String(a.original_path), candidate);
+    }
+  }
+
+  let liveFallbackUrl = '';
+  const stillMissing = needsRepair.some((p) => !urlMap.has(p.coverImage));
+  if (stillMissing) {
+    const { data: projRows } = await supabaseAdmin
+      .from('projects')
+      .select('slug, hero_image, images')
+      .order('sort_order', { ascending: true });
+
+    const candidateUrls: string[] = [];
+    const sortedProjs = [...(projRows || [])].sort((a, b) =>
+      a.slug === 'shey-palace' ? -1 : b.slug === 'shey-palace' ? 1 : 0
+    );
+    for (const pr of sortedProjs) {
+      if (Array.isArray(pr.images)) {
+        for (const u of pr.images as string[]) {
+          if (u && u.includes('res.cloudinary.com')) candidateUrls.push(u);
+        }
+      }
+      if (pr.hero_image && String(pr.hero_image).includes('res.cloudinary.com')) {
+        candidateUrls.push(String(pr.hero_image));
+      }
+    }
+
+    for (const candidate of Array.from(new Set(candidateUrls)).slice(0, 10)) {
+      if (await isImageReachable(candidate)) {
+        liveFallbackUrl = candidate;
+        break;
+      }
+    }
+  }
+
+  return posts.map((p) => {
+    if (p.coverImage && !p.coverImage.startsWith('/projects/')) return p;
+    const resolved = (p.coverImage && urlMap.get(p.coverImage)) || liveFallbackUrl || '';
+    return resolved ? { ...p, coverImage: resolved } : p;
+  });
+}
+
 export async function getAllBlogPosts(options?: {
   includePrivate?: boolean;
   includeUnlisted?: boolean;
@@ -117,32 +192,12 @@ export async function getAllBlogPosts(options?: {
       .select('*')
       .order('published_at', { ascending: false });
 
-    if (error || !data || data.length === 0) {
-      return DEFAULT_BLOG_POSTS;
-    }
+    const rawPosts =
+      !error && data && data.length > 0
+        ? data.map((r) => mapDbBlogPost(r as Record<string, unknown>))
+        : DEFAULT_BLOG_POSTS;
 
-    const posts = data.map((r) => mapDbBlogPost(r as Record<string, unknown>));
-
-    // Resolve any stale local /projects/... coverImage paths to their migrated Cloudinary URLs
-    const localCovers = posts
-      .map((p) => p.coverImage)
-      .filter((c) => c && c.startsWith('/projects/'));
-
-    if (localCovers.length > 0) {
-      const { data: assets } = await supabaseAdmin
-        .from('media_assets')
-        .select('original_path, secure_url')
-        .in('original_path', localCovers);
-
-      if (assets && assets.length > 0) {
-        const urlMap = new Map(assets.map((a) => [String(a.original_path), String(a.secure_url)]));
-        for (const p of posts) {
-          if (p.coverImage && urlMap.has(p.coverImage)) {
-            p.coverImage = urlMap.get(p.coverImage)!;
-          }
-        }
-      }
-    }
+    const posts = await resolveStaleBlogCovers(rawPosts);
 
     if (options?.includePrivate) return posts;
 

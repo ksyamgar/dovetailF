@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { getAllBlogPosts, getBlogPostBySlug } from '@/lib/data/site';
 import { ContentBlocksRenderer } from '@/components/projects/ContentBlocksRenderer';
 import { PdfDocumentViewer } from '@/components/ui/PdfDocumentViewer';
+import { ResilientImg } from '@/components/ui/ResilientImg';
 
 export const revalidate = 30;
 
@@ -72,8 +73,13 @@ export default async function BlogDetailPage({ params }: BlogDetailPageProps) {
       </header>
 
       {post.coverImage && (
-        <div style={{ marginBottom: '40px', border: '1px solid var(--line)' }}>
-          <img src={post.coverImage} alt={post.title} style={{ width: '100%', maxHeight: '560px', objectFit: 'cover', display: 'block' }} />
+        <div style={{ marginBottom: '40px', border: '1px solid var(--line)', background: '#eae8e1' }}>
+          <ResilientImg
+            src={post.coverImage}
+            fallbacks={(post.contentBlocks || []).map((b) => b.mediaUrl)}
+            alt={post.title}
+            style={{ width: '100%', maxHeight: '560px', objectFit: 'cover', display: 'block' }}
+          />
         </div>
       )}
 

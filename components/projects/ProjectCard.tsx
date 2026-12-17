@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Project } from '@/types/project';
+import { ResilientImg } from '@/components/ui/ResilientImg';
 
 interface ProjectCardProps {
   project: Project;
@@ -9,6 +10,11 @@ interface ProjectCardProps {
 
 export const ProjectCard: React.FC<ProjectCardProps> = ({ project, viewMode = 'grid-small' }) => {
   const isNew = project.year === '2026' || project.year === '2024';
+  const fallbackUrls = [
+    ...(project.images || []),
+    ...(project.mediaItems || []).map((m) => m.url),
+    project.videoPoster,
+  ];
 
   if (viewMode === 'list') {
     return (
@@ -19,8 +25,9 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, viewMode = 'g
         data-category={project.category}
       >
         <div className="list-img-wrap">
-          <img
+          <ResilientImg
             src={project.heroImage}
+            fallbacks={fallbackUrls}
             alt={project.name}
             loading="lazy"
           />
@@ -73,8 +80,9 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, viewMode = 'g
     >
       <div className="card-img-wrap">
         {isNew && <span className="card-new-badge">NEW</span>}
-        <img
+        <ResilientImg
           src={project.heroImage}
+          fallbacks={fallbackUrls}
           alt={project.name}
           loading="lazy"
         />

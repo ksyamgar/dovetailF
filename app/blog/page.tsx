@@ -2,6 +2,7 @@ import React from 'react';
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { getAllBlogPosts, getPageSeo } from '@/lib/data/site';
+import { ResilientImg } from '@/components/ui/ResilientImg';
 
 export const revalidate = 30;
 
@@ -53,11 +54,12 @@ export default async function BlogPage() {
               }}
             >
               {post.coverImage && (
-                <div style={{ width: '100%', aspectRatio: '16 / 10', overflow: 'hidden', borderBottom: '1px solid var(--line)' }}>
-                  <img
+                <div style={{ width: '100%', aspectRatio: '16 / 10', overflow: 'hidden', borderBottom: '1px solid var(--line)', background: '#eae8e1' }}>
+                  <ResilientImg
                     src={post.coverImage}
+                    fallbacks={(post.contentBlocks || []).map((b) => b.mediaUrl)}
                     alt={post.title}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                   />
                 </div>
               )}

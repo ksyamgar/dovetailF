@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { Project } from '@/types/project';
+import { ResilientImg } from '@/components/ui/ResilientImg';
 
 interface ProjectSlideshowProps {
   projects: Project[];
@@ -195,8 +196,13 @@ export const ProjectSlideshow: React.FC<ProjectSlideshowProps> = ({
                     className="slideshow-video"
                   />
                 ) : (
-                  <img
+                  <ResilientImg
                     src={project.heroImage}
+                    fallbacks={[
+                      ...(project.images || []),
+                      ...(project.mediaItems || []).map((m) => m.url),
+                      project.videoPoster,
+                    ]}
                     alt={project.name}
                     className="slideshow-image"
                     loading={idx === 0 ? 'eager' : 'lazy'}
@@ -439,8 +445,13 @@ export const ProjectSlideshow: React.FC<ProjectSlideshowProps> = ({
                 title={`Go to ${proj.name}`}
               >
                 <div className="thumb-img-box">
-                  <img
+                  <ResilientImg
                     src={proj.heroImage || proj.videoPoster}
+                    fallbacks={[
+                      proj.videoPoster,
+                      ...(proj.images || []),
+                      ...(proj.mediaItems || []).map((m) => m.url),
+                    ]}
                     alt={proj.name}
                     className="thumb-img"
                   />

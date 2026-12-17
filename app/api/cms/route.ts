@@ -213,7 +213,129 @@ export async function POST(req: Request) {
         publicId: string;
         resourceType?: 'image' | 'video' | 'raw';
       };
+
+      const { data: assetRow } = await supabaseAdmin
+        .from('media_assets')
+        .select('secure_url')
+        .eq('public_id', publicId)
+        .maybeSingle();
+
       await deleteFromCloudinary({ publicId, resourceType });
+
+      const targetUrl = assetRow?.secure_url ? String(assetRow.secure_url) : '';
+      const matchesDeleted = (u?: string | null) => {
+        if (!u) return false;
+        if (targetUrl && u === targetUrl) return true;
+        return u.includes(`/${publicId}.`) || u.endsWith(`/${publicId}`);
+      };
+
+      // Clean stale references from all projects and auto-promote next gallery image if hero_image was deleted
+      const { data: projs } = await supabaseAdmin
+        .from('projects')
+        .select('id, hero_image, images, media_items, video_poster, before_after, seo');
+      if (projs) {
+        for (const pr of projs) {
+          let changed = false;
+          const nextImages = Array.isArray(pr.images)
+            ? pr.images.filter((u: string) => {
+                if (matchesDeleted(u)) {
+                  changed = true;
+                  return false;
+                }
+                return true;
+              })
+            : [];
+          const nextMedia = Array.isArray(pr.media_items)
+            ? pr.media_items.filter((m: { url?: string }) => {
+                if (matchesDeleted(m?.url)) {
+                  changed = true;
+                  return false;
+                }
+                return true;
+              })
+            : [];
+
+          let nextHero = pr.hero_image;
+          if (matchesDeleted(pr.hero_image)) {
+            changed = true;
+            nextHero =
+              nextMedia.find((m: { url?: string }) => Boolean(m?.url))?.url ||
+              nextImages[0] ||
+              '';
+          }
+
+          let nextPoster = pr.video_poster;
+          if (matchesDeleted(pr.video_poster)) {
+            changed = true;
+            nextPoster = nextHero || null;
+          }
+
+          let nextBeforeAfter = pr.before_after;
+          if (nextBeforeAfter && (matchesDeleted(nextBeforeAfter.beforeUrl) || matchesDeleted(nextBeforeAfter.afterUrl))) {
+            changed = true;
+            nextBeforeAfter = {
+              ...nextBeforeAfter,
+              beforeUrl: matchesDeleted(nextBeforeAfter.beforeUrl) ? '' : nextBeforeAfter.beforeUrl,
+              afterUrl: matchesDeleted(nextBeforeAfter.afterUrl) ? '' : nextBeforeAfter.afterUrl,
+            };
+          }
+
+          let nextSeo = pr.seo;
+          if (nextSeo && matchesDeleted(nextSeo.ogImage)) {
+            changed = true;
+            nextSeo = { ...nextSeo, ogImage: nextHero || undefined };
+          }
+
+          if (changed) {
+            await supabaseAdmin
+              .from('projects')
+              .update({
+                hero_image: nextHero,
+                images: nextImages,
+                media_items: nextMedia,
+                video_poster: nextPoster,
+                before_after: nextBeforeAfter,
+                seo: nextSeo,
+              })
+              .eq('id', pr.id);
+          }
+        }
+      }
+
+      // Clean stale references from blog_posts as well
+      const { data: blogRows } = await supabaseAdmin
+        .from('blog_posts')
+        .select('id, cover_image, content_blocks, seo');
+      if (blogRows) {
+        for (const bl of blogRows) {
+          let changed = false;
+          let nextCover = bl.cover_image;
+          if (matchesDeleted(bl.cover_image)) {
+            changed = true;
+            nextCover = '';
+          }
+          const nextBlocks = Array.isArray(bl.content_blocks)
+            ? bl.content_blocks.map((blk: { mediaUrl?: string }) => {
+                if (matchesDeleted(blk?.mediaUrl)) {
+                  changed = true;
+                  return { ...blk, mediaUrl: '' };
+                }
+                return blk;
+              })
+            : [];
+          let nextSeo = bl.seo;
+          if (nextSeo && matchesDeleted(nextSeo.ogImage)) {
+            changed = true;
+            nextSeo = { ...nextSeo, ogImage: undefined };
+          }
+          if (changed) {
+            await supabaseAdmin
+              .from('blog_posts')
+              .update({ cover_image: nextCover, content_blocks: nextBlocks, seo: nextSeo })
+              .eq('id', bl.id);
+          }
+        }
+      }
     } else if (action === 'update_media_metadata') {
       const { publicId, secureUrl, caption, plateCategory } = body as {
         publicId: string;
