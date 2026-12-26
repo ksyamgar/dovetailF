@@ -1,0 +1,26 @@
+name: Keep Supabase & Cloudinary Awake
+
+on:
+  schedule:
+    # Runs every 3 days at 06:00 UTC (prevents Supabase Free Tier 7-day auto-pause)
+    - cron: '0 6 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping live keep-alive endpoint
+        env:
+          TARGET_URL: ${{ vars.SITE_URL || 'https://dovetail6.vercel.app' }}
+        run: |
+          echo "Pinging ${TARGET_URL}/api/keepalive..."
+          BODY=$(curl -fsS -w "\n%{http_code}" "${TARGET_URL}/api/keepalive")
+          STATUS=$(echo "$BODY" | tail -n1)
+          JSON=$(echo "$BODY" | sed '$d')
+          echo "HTTP Status: $STATUS"
+          echo "Response: $JSON"
+          if [ "$STATUS" != "200" ]; then
+            echo "Keep-alive ping failed with HTTP $STATUS"
+            exit 1
+          fi
