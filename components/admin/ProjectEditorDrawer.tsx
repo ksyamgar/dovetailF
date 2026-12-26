@@ -85,6 +85,67 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
   const [pickerCat, setPickerCat] = useState<string>('all');
   const [pickerSearch, setPickerSearch] = useState<string>('');
   const [dbMediaUrls, setDbMediaUrls] = useState<{ url: string; label: string; folder: string; category: string }[]>([]);
+  const [brokenPickerUrls, setBrokenPickerUrls] = useState<Record<string, boolean>>({});
+  const [cleaningBroken, setCleaningBroken] = useState(false);
+
+  const checkImageLoads = (url: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      if (!url || !url.trim()) return resolve(false);
+      const img = new window.Image();
+      const timer = setTimeout(() => resolve(false), 6000);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(img.naturalWidth > 0);
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        resolve(false);
+      };
+      img.src = url;
+    });
+
+  const cleanBrokenPlates = async () => {
+    const items = draft.mediaItems || [];
+    if (items.length === 0 && !draft.heroImage) return;
+    setCleaningBroken(true);
+    try {
+      const results = await Promise.all(
+        items.map(async (item) => ({
+          item,
+          ok: await checkImageLoads(item.url),
+        }))
+      );
+      const validItems = results.filter((r) => r.ok).map((r) => r.item);
+      const removedCount = items.length - validItems.length;
+
+      let nextHero = draft.heroImage;
+      let heroFixed = false;
+      if (draft.heroImage) {
+        const heroOk = await checkImageLoads(draft.heroImage);
+        if (!heroOk) {
+          nextHero = validItems[0]?.url || '';
+          heroFixed = true;
+        }
+      }
+
+      if (removedCount === 0 && !heroFixed) {
+        notify.success('All plates and Hero image are healthy (0 broken links).');
+        return;
+      }
+
+      setDraft((prev) => ({
+        ...prev,
+        heroImage: nextHero,
+        mediaItems: validItems,
+        images: validItems.map((m) => m.url),
+      }));
+      notify.warn(
+        `Cleaned ${removedCount} deleted/broken plate(s)${heroFixed ? ' and replaced broken Hero photo' : ''}. Click SAVE CHANGES to update.`
+      );
+    } finally {
+      setCleaningBroken(false);
+    }
+  };
 
   const openExistingPicker = async (target: 'hero' | 'before' | 'after') => {
     setPickerTarget((prev) => (prev === target ? null : target));
@@ -134,6 +195,7 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
     const folderOptions = Array.from(new Set(dbMediaUrls.map((d) => d.folder))).sort();
 
     const filteredPicker = baseList.filter((item) => {
+      if (brokenPickerUrls[item.url]) return false;
       if (pickerScope === 'all' && pickerFolder !== 'all' && item.folder !== pickerFolder) return false;
       if (pickerCat !== 'all' && item.category !== pickerCat) return false;
       if (pickerSearch.trim()) {
@@ -230,7 +292,13 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
                 }}
                 style={{ padding: 0, border: '1px solid var(--line)', background: '#faf9f6', cursor: 'pointer', aspectRatio: '1 / 1', overflow: 'hidden' }}
               >
-                <img src={item.url} alt={item.label} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                <img
+                  src={item.url}
+                  alt={item.label}
+                  loading="lazy"
+                  onError={() => setBrokenPickerUrls((prev) => ({ ...prev, [item.url]: true }))}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                />
               </button>
             ))}
           </div>
@@ -954,13 +1022,24 @@ export default function ProjectEditorDrawer({ project, isNew, onClose, onSave, o
 
               {/* Categorized Gallery Plates */}
               <div style={{ borderTop: '1px solid var(--line)', paddingTop: '14px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
                   <label style={{ ...cmsStyles.label, marginBottom: 0 }}>
                     CATEGORIZED GALLERY & PLATES ({(draft.mediaItems || []).length})
                   </label>
-                  <button type="button" onClick={addMediaItem} style={cmsStyles.btnSecondary}>
-                    + ADD MEDIA PLATE
-                  </button>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      disabled={cleaningBroken}
+                      onClick={cleanBrokenPlates}
+                      title="Checks all plate URLs and removes any whose image files were deleted"
+                      style={{ ...cmsStyles.btnSecondary, color: '#b45309', borderColor: '#fcd34d' }}
+                    >
+                      {cleaningBroken ? 'CHECKING...' : 'CLEAN BROKEN PLATES'}
+                    </button>
+                    <button type="button" onClick={addMediaItem} style={cmsStyles.btnSecondary}>
+                      + ADD MEDIA PLATE
+                    </button>
+                  </div>
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

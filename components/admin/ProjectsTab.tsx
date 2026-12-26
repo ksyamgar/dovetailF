@@ -5,6 +5,7 @@ import { Project, ProjectCategory, PublishStatus, ProjectLayoutConfig } from '@/
 import { cmsStyles } from './AdminStyles';
 import { confirmAction } from '@/lib/ui/confirm';
 import InfoHint from './InfoHint';
+import { ResilientImg } from '@/components/ui/ResilientImg';
 import ProjectLayoutBuilder, {
   DEFAULT_SECTION_ORDER,
   DEFAULT_ASIDE_ORDER,
@@ -347,9 +348,14 @@ export default function ProjectsTab({
                   onClick={() => onEditProject(p)}
                   style={{ position: 'relative', aspectRatio: '16 / 10', background: '#eae8e1', cursor: 'pointer', overflow: 'hidden' }}
                 >
-                  {p.heroImage ? (
-                    <img
+                  {p.heroImage || (p.images && p.images.length > 0) || (p.mediaItems && p.mediaItems.length > 0) ? (
+                    <ResilientImg
                       src={p.heroImage}
+                      fallbacks={[
+                        ...(p.images || []),
+                        ...(p.mediaItems || []).map((m) => m.url),
+                        p.videoPoster,
+                      ]}
                       alt={p.name}
                       loading="lazy"
                       style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
@@ -515,8 +521,13 @@ export default function ProjectsTab({
                 return (
                   <tr key={p.id} style={{ borderBottom: '1px solid var(--line)' }}>
                     <td style={{ padding: '8px' }}>
-                      <img
-                        src={p.heroImage || '/logo.png'}
+                      <ResilientImg
+                        src={p.heroImage}
+                        fallbacks={[
+                          ...(p.images || []),
+                          ...(p.mediaItems || []).map((m) => m.url),
+                          p.videoPoster,
+                        ]}
                         alt={p.name}
                         onClick={() => onEditProject(p)}
                         style={{ width: '64px', height: '42px', objectFit: 'cover', border: '1px solid var(--line)', cursor: 'pointer', display: 'block' }}

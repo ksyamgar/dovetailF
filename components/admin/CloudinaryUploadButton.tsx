@@ -44,7 +44,7 @@ export default function CloudinaryUploadButton({
       if (!res.ok || !json.success) {
         throw new Error(json.error || 'Upload failed');
       }
-      notify.success(`Uploaded ${file.name} to Cloudinary.`);
+      notify.success(`Uploaded ${file.name} to studio media hosting.`);
       onUploaded(json.url);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Upload error';
